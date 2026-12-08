@@ -30,6 +30,36 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --features android
 
+  java:
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust/yinlin-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build .so host
+        run: cargo build --release --features android
+      - name: Siapkan android.jar API 33
+        run: |
+          set -eu
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          jar="$sdk/platforms/android-33/android.jar"
+          if [ ! -f "$jar" ]; then
+            sdkmanager="$(command -v sdkmanager || echo "$sdk/cmdline-tools/latest/bin/sdkmanager")"
+            yes | "$sdkmanager" "platforms;android-33" > /dev/null
+          fi
+          test -f "$jar"
+          echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
+      - name: Kompilasi Java + SelfTest (58 pemeriksaan)
+        run: bash android/run-selftest.sh
+
   android:
     needs: test
     runs-on: ubuntu-latest

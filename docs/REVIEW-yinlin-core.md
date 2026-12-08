@@ -603,3 +603,20 @@ C selesai dan terverifikasi di CI. Berikutnya wiring ke `YinlinIME` (Fase 1), bu
 - Buka Pengaturan dari proses mati: 897 ms; saat proses hidup: 0 ms.
 - PSS aplikasi + Pengaturan terbuka: sekitar 59,5 MB (bukan khusus keyboard).
 - APK 500 KB: `classes.dex` 41 KB, `libyinlin_core.so` arm64 450 KB + armv7 304 KB.
+
+### Ronde 7: getar lebih terasa
+
+- Pemeriksaan `dumpsys vibrator_manager`: motor HP uji tidak punya kontrol amplitudo
+  (`mCapabilities=[ON_CALLBACK]`, `mSupportedPrimitives=[]`). Getaran 40 ms sudah
+  amplitudo penuh; durasi slider 4-40 ms tidak bisa membuatnya lebih kuat.
+- Perbaikan: Android 10+ memakai efek bawaan `VibrationEffect.EFFECT_HEAVY_CLICK`
+  (pola pabrik 59 ms, lebih padat daripada getaran datar 40 ms). Android 8-9 tetap
+  memakai one-shot dengan durasi dari pengaturan; Android 7 ke bawah memakai
+  `vibrate(ms)`.
+- Slider "Lama getar" hanya ditampilkan di Android 9 ke bawah karena efek bawaan
+  Android 10+ tidak memakai durasi.
+- Bukti di HP: `dumpsys vibrator_manager` mencatat
+  `Prebaked{effect=HEAVY_CLICK, strength=MEDIUM}` dari `opPkg=com.yinlin.keys`,
+  59 ms, status finished.
+- CI run `48057725297` (Rust core) dan `48057725061` (APK) sukses.
+- APK baru: 500 KB, SHA256 `8ee14f2a9fd3bee34ff95674db0126c1f95544356349cf6cad5d572675803e87`.

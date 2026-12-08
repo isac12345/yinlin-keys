@@ -3,9 +3,9 @@ Yinlin Keys 2.0 (uji)
 Versi uji mesin baru: tampilan Java, inti Rust.
 
 - Saran kata Indonesia + Inggris, kata baru dipelajari di perangkat.
-- Panel alat: Batal (undo), Ulang (redo), Semua, Salin, Potong, Tempel.
+- Panel alat: Undo, Redo, Semua, Salin, Potong, Tempel.
 - Emoji dengan pencarian Indonesia/Inggris, tanpa internet.
-- Tema Terang, Gelap, AMOLED. Getar dan suara klik bisa dimatikan.
+- Tema Terang, Gelap, AMOLED. Getar (bisa diatur lamanya) dan suara klik bisa dimatikan.
 - Mode satu tangan kiri/kanan.
 - Kolom password/PIN: tanpa saran, tanpa undo, tanpa alat, tanpa emoji.
 - Label tombol Enter menyesuaikan aplikasi (Cari, Kirim, Buka, Selesai).

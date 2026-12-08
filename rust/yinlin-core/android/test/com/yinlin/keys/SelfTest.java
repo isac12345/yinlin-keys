@@ -28,7 +28,8 @@ public class SelfTest {
                         t.replace(s, e, x); s = s + x.length(); e = s; note(); return true; }
                     case "deleteSurroundingText": {
                         int b = (Integer) a[0], af = (Integer) a[1];
-                        t.delete(s - b, s + af); s -= b; e = s; note(); return true; }
+                        int from = Math.max(0, s - b), to = Math.min(t.length(), s + af);
+                        t.delete(from, to); s = from; e = s; note(); return true; }
                     case "getTextBeforeCursor": return t.substring(Math.max(0, s - (Integer) a[0]), s);
                     case "getTextAfterCursor": return t.substring(e, Math.min(t.length(), e + (Integer) a[0]));
                     case "getSelectedText": return e > s ? t.substring(s, e) : null;
@@ -107,6 +108,23 @@ public class SelfTest {
         check("undo word after rapid typing", r.text(), "");
         r.c.onTool(CoreKeyboardListener.TOOL_REDO);
         check("redo word", r.text(), "abc");
+
+        // 2b. update seleksi duplikat setelah undo tidak boleh menghapus redo
+        r = new Rig(); r.start(0x1, 0);
+        r.type("abc"); r.ed.flush(r.c);
+        r.c.onTool(CoreKeyboardListener.TOOL_UNDO);
+        r.ed.flush(r.c);
+        r.ed.note(); r.ed.flush(r.c); // aplikasi kadang mengirim update yang sama dua kali
+        r.c.onTool(CoreKeyboardListener.TOOL_REDO);
+        check("redo survives duplicate update", r.text(), "abc");
+
+        // 2c. aplikasi tanpa seleksi awal (Termux): hapus tetap jalan walau controller di posisi 0
+        r = new Rig(); r.start(0x1, 0);
+        r.ed.t.append("ab"); r.ed.s = r.ed.e = 2; r.ed.updates.clear();
+        r.c.onKey("bksp"); r.ed.flush(r.c);
+        check("backspace works without initial selection", r.text(), "a");
+        r.c.onKey("bksp"); r.ed.flush(r.c);
+        check("backspace keeps working at zero", r.text(), "");
 
         // 3. kursor digeser dari luar -> riwayat dihapus
         r = new Rig(); r.start(0x1, 0);

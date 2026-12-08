@@ -21,6 +21,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -129,6 +130,30 @@ public class SettingsActivity extends Activity {
         return ch;
     }
 
+    private void slider(LinearLayout p, final String label, final int min, int max, int val, final String unit, final Cb cb) {
+        final TextView t = txt(label + ": " + val + unit, 14, TXT);
+        p.addView(t, lp(12));
+        SeekBar s = new SeekBar(this);
+        s.setMax(max - min);
+        s.setProgress(val - min);
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int pr, boolean user) {
+                t.setText(label + ": " + (pr + min) + unit);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                cb.on(sb.getProgress() + min);
+            }
+        });
+        p.addView(s, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
     private void sw(LinearLayout p, String label, boolean on, final Cb cb) {
         Switch s = new Switch(this);
         s.setText(label);
@@ -162,6 +187,7 @@ public class SettingsActivity extends Activity {
         ctl.setSuggestionsEnabled(P.sug());
         kv.setHapticEnabled(P.haptic());
         kv.setSoundEnabled(P.sound());
+        kv.setVibrationMs(P.vibMs());
         kv.invalidate();
     }
 
@@ -281,6 +307,12 @@ public class SettingsActivity extends Activity {
             @Override
             public void on(int v) {
                 setB("haptic", v == 1);
+            }
+        });
+        slider(root, "Lama getar", 4, 40, P.vibMs(), " ms", new Cb() {
+            @Override
+            public void on(int v) {
+                setI("vi", v);
             }
         });
         sw(root, "Suara klik", P.sound(), new Cb() {

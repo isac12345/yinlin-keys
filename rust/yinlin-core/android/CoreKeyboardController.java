@@ -132,6 +132,12 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             own = true;
         }
         if (!own) {
+            // Update duplikat dengan posisi yang sama bukan perubahan dari luar; redo harus tetap hidup.
+            if (newSelStart == selStart && newSelEnd == selEnd) {
+                applyAutoCaps();
+                refreshSuggestions();
+                return;
+            }
             // Seleksi berubah di luar IME (ketuk, aplikasi mengubah teks): riwayat tak lagi valid.
             expectedSel.clear();
             Native.resetField();
@@ -392,6 +398,9 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             selStart -= n;
             selEnd = selStart;
         } else {
+            // Termux dan sejenisnya tidak melaporkan seleksi awal (0) dan mengosongkan teks
+            // sebelum kursor, padahal terminal masih punya isi. Tetap kirim hapus satu karakter.
+            ic.deleteSurroundingText(1, 0);
             return;
         }
         expectSelection();

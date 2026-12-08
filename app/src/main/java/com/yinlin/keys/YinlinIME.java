@@ -66,5 +66,6 @@ public class YinlinIME extends InputMethodService {
         ctl.setSuggestionsEnabled(P.sug());
         kv.setHapticEnabled(P.haptic());
         kv.setSoundEnabled(P.sound());
+        kv.setVibrationMs(P.vibMs());
     }
 }

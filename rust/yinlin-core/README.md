@@ -37,7 +37,7 @@ Semua kelas baru berawalan `Core` supaya tidak menimpa `KeyboardView.java` lama 
 
 | File | Fungsi |
 |---|---|
-| `CoreKeyboardView` | View Canvas: tombol dari layout Rust, label Enter (Kirim/Cari/...), strip 4 mode: saran, panel alat (Batal, Ulang, Semua, Salin, Potong, Tempel), pencarian emoji, perisai mode privat; multi-sentuh, tahan Backspace, geser spasi |
+| `CoreKeyboardView` | View Canvas: tombol dari layout Rust, label Enter (Kirim/Cari/...), strip 4 mode: saran, panel alat (Undo, Redo, Semua, Salin, Potong, Tempel), pencarian emoji, perisai mode privat; multi-sentuh, tahan Backspace, geser spasi, getar dan suara klik |
 | `CoreKeyboardController` | Perekat Native + InputConnection: ketik, hapus (emoji utuh), Enter sesuai aksi IME, shift sekali/kunci, auto-caps, simbol, saran, undo/redo, salin/potong/tempel, emoji, kata belajar, clipboard |
 | `CoreKeyboardListener` | Antarmuka peristiwa View -> controller |
 | `CoreKeyGeometry` | Posisi tombol dan strip tanpa Android (bisa dites JVM) |
@@ -81,11 +81,11 @@ Perilaku:
 - **Clipboard:** hapus otomatis 30 detik MATI secara default (salinan biasa tidak boleh hilang sendiri); aktifkan lewat `setAutoClearClipboard(true)`. Hanya berjalan selama proses keyboard hidup.
 - `swipeFeed` menghasilkan karakter; `CoreCursorMover` mengubahnya ke code point.
 
-Tes logika di JVM: `ANDROID_JAR=... android/run-selftest.sh` (100 pemeriksaan: ketik/auto-caps, update seleksi tertunda, ketukan luar, emoji UTF-16, geser spasi, password/PIN, ganti seleksi, saran, Enter dan labelnya, clipboard, salin/potong/tempel, pilih semua, mode emoji, shift, kata belajar, geometri semua mode strip, satu tangan). Stub `android.graphics.Color` disertakan di `android/test/stub/`.
+Tes logika di JVM: `ANDROID_JAR=... android/run-selftest.sh` (103 pemeriksaan: ketik/auto-caps, update seleksi tertunda dan duplikat, ketukan luar, emoji UTF-16, geser spasi, password/PIN, ganti seleksi, saran, Enter dan labelnya, clipboard, salin/potong/tempel, pilih semua, mode emoji, shift, kata belajar, geometri semua mode strip, satu tangan). Stub `android.graphics.Color` disertakan di `android/test/stub/`.
 
 ## Sudah diverifikasi
 - CI: 47 tes Rust lulus, `cargo check --features android` dan clippy lulus; build arm64-v8a + armeabi-v7a sukses.
-- CI job `java`: `javac -Xlint:all` dan 100 pemeriksaan `SelfTest` lulus (diverifikasi ulang di setiap push).
+- CI job `java`: `javac -Xlint:all` dan 103 pemeriksaan `SelfTest` lulus (diverifikasi ulang di setiap push).
 - `Native.java` dijalankan memanggil `.so` Rust: kebijakan, layout PIN/minus, saran kosong untuk password, ekspor/impor/hapus kata, emoji, palet, parser menolak data rusak, undo/redo (emoji UTF-16, tab di teks), geser, clipboard (TTL dan teks dari app lain), migrasi tema.
 - Wiring app: `YinlinIME` memakai `CoreKeyboardView` + `CoreKeyboardController`; pratinjau di `SettingsActivity` memakai controller yang sama dengan `EditText` sebagai editor; `.so` dibangun di CI `build.yml`.
 

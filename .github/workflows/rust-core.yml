@@ -57,7 +57,7 @@ jobs:
           fi
           test -f "$jar"
           echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
-      - name: Kompilasi Java + SelfTest (100 pemeriksaan)
+      - name: Kompilasi Java + SelfTest (103 pemeriksaan)
         run: bash android/run-selftest.sh
 
   android:

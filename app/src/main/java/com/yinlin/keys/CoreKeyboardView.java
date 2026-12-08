@@ -6,11 +6,15 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.SparseArray;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import java.util.ArrayList;
@@ -26,7 +30,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     private static final long REPEAT_DELAY_MS = 400;
     private static final long REPEAT_INTERVAL_MS = 50;
-    private static final String[] TOOL_LABELS = {"Batal", "Ulang", "Semua", "Salin", "Potong", "Tempel"};
+    private static final String[] TOOL_LABELS = {"Undo", "Redo", "Semua", "Salin", "Potong", "Tempel"};
 
     private Native.LayoutSpec layout;
     private int[] palette = Native.palette(0);
@@ -34,7 +38,10 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private boolean toolsEnabled = true;
     private boolean hapticEnabled = true;
     private boolean soundEnabled = true;
+    private int vibrationMs = 20;
     private AudioManager audio;
+    private Vibrator vib;
+    private ToneGenerator tone;
     private boolean toolsOpen;
     private int shiftState;
     private String enterLabel;
@@ -72,8 +79,8 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
-        setHapticFeedbackEnabled(true);
         audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        vib = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
     }
 
     public void setListener(CoreKeyboardListener l) { listener = l; }
@@ -81,6 +88,9 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     public void setHapticEnabled(boolean on) { hapticEnabled = on; }
 
     public void setSoundEnabled(boolean on) { soundEnabled = on; }
+
+    /** Lama getar per tombol, 4-40 ms. */
+    public void setVibrationMs(int ms) { vibrationMs = Math.max(4, Math.min(40, ms)); }
 
     // ---------- CoreKeyboardController.Ui ----------
 
@@ -365,12 +375,28 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     }
 
     private void haptic() {
-        if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        if (soundEnabled && audio != null) {
+        if (hapticEnabled && vib != null && vib.hasVibrator()) {
             try {
-                audio.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.6f);
-            } catch (RuntimeException ignored) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    vib.vibrate(VibrationEffect.createOneShot(vibrationMs, VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    vib.vibrate(vibrationMs);
+                }
+            } catch (Throwable ignored) {
             }
+        }
+        if (!soundEnabled || audio == null) return;
+        try {
+            // HP yang mematikan "suara sentuhan" membuat playSoundEffect bisu, jadi pakai beep sendiri.
+            int sys = Settings.System.getInt(getContext().getContentResolver(),
+                    Settings.System.SOUND_EFFECTS_ENABLED, 1);
+            if (sys == 1) {
+                audio.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD);
+            } else {
+                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 40);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -462,6 +488,10 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     @Override protected void onDetachedFromWindow() {
         cancelAll();
+        if (tone != null) {
+            tone.release();
+            tone = null;
+        }
         super.onDetachedFromWindow();
     }
 }

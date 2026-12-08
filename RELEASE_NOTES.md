@@ -6,7 +6,7 @@ Mesin baru: tampilan Java, inti Rust.
 - Panel alat: Undo, Redo, Semua, Salin, Potong, Tempel.
 - Shift otomatis di awal kalimat; satu ketukan mematikannya, ketukan berikutnya mengunci.
 - Emoji dengan pencarian Indonesia/Inggris, tanpa internet.
-- Tema Terang, Gelap, AMOLED, dan Yinlin: latar ungu malam dengan benang boneka, bulan, dan kilat.
+- Tema Terang, Gelap, AMOLED, dan Yinlin: latar fan art Yinlin bernuansa ungu gelap.
 - Getar memakai efek klik bawaan Android; suara klik bisa dimatikan.
 - Mode satu tangan kiri/kanan.
 - Kolom password/PIN: tanpa saran, tanpa undo, tanpa alat, tanpa emoji.
@@ -21,3 +21,6 @@ Privasi: tanpa izin internet. Kata yang dipelajari disimpan lokal dan bisa dihap
 
 Cara pasang: unduh APK di bawah, buka, izinkan pemasangan dari sumber ini, lalu buka
 Yinlin Keys dan ikuti langkah 1 dan 2. Android 5 atau lebih baru.
+
+Kredit: Yinlin dan Wuthering Waves milik Kuro Games. Latar tema Yinlin memakai fan art
+dari Pinterest; nama pembuatnya tidak diketahui.

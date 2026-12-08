@@ -184,6 +184,7 @@ public class SettingsActivity extends Activity {
     private void reloadPreview() {
         if (ctl == null || kv == null) return;
         ctl.setTheme(P.theme());
+        kv.setWallpaperRes(P.theme() == 3 ? R.drawable.yinlin_bg : 0);
         ctl.setOneHand(P.one());
         ctl.setSuggestionsEnabled(P.sug());
         kv.setHapticEnabled(P.haptic());

@@ -2,11 +2,13 @@ package com.yinlin.keys;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.media.AudioManager;
@@ -56,6 +58,8 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private CoreKeyboardListener listener;
     private boolean yinlin;
     private Bitmap wallpaper;
+    private Bitmap art;
+    private int artRes;
 
     private CoreKeyGeometry geom = CoreKeyGeometry.compute(null, 0, 1f);
     private float density = 1f;
@@ -97,6 +101,19 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     /** Lama getar per tombol, 4-40 ms. */
     public void setVibrationMs(int ms) { vibrationMs = Math.max(4, Math.min(40, ms)); }
+
+    /** Gambar latar tema Yinlin dari res aplikasi; 0 = tanpa gambar. Modul tidak memakai R app. */
+    public void setWallpaperRes(int resId) {
+        if (resId == artRes) return;
+        artRes = resId;
+        if (art != null) { art.recycle(); art = null; }
+        if (resId != 0) {
+            try { art = BitmapFactory.decodeResource(getResources(), resId); }
+            catch (Throwable ignored) { }
+        }
+        if (wallpaper != null) { wallpaper.recycle(); wallpaper = null; }
+        invalidate();
+    }
 
     // ---------- CoreKeyboardController.Ui ----------
 
@@ -211,6 +228,10 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         if (wallpaper != null) wallpaper.recycle();
         wallpaper = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(wallpaper);
+        if (art != null) {
+            drawArt(c, w, h);
+            return;
+        }
         float cx = w / 2f;
 
         fill.setStyle(Paint.Style.FILL);
@@ -277,6 +298,27 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         fill.setShader(null);
     }
 
+    /** Gambar Yinlin dipotong selebar papan, fokus di wajah dan badan atas. */
+    private void drawArt(Canvas c, int w, int h) {
+        int iw = art.getWidth(), ih = art.getHeight();
+        float scale = Math.max(w / (float) iw, h / (float) ih);
+        int sw = Math.min(iw, Math.round(w / scale));
+        int sh = Math.min(ih, Math.round(h / scale));
+        int sx = (iw - sw) / 2;
+        int sy = Math.round(ih * 0.28f - sh / 2f);
+        sy = Math.max(0, Math.min(ih - sh, sy));
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        c.drawBitmap(art, new Rect(sx, sy, sx + sw, sy + sh), new Rect(0, 0, w, h), fill);
+        // Lapisan gelap supaya huruf tombol tetap terbaca di atas gambar.
+        fill.setColor(0x780A0512);
+        c.drawRect(0, 0, w, h, fill);
+        fill.setShader(new LinearGradient(0, h * 0.42f, 0, h,
+                0x200A0512, 0xB80A0512, Shader.TileMode.CLAMP));
+        c.drawRect(0, h * 0.42f, w, h, fill);
+        fill.setShader(null);
+    }
+
     private boolean isPressed(CoreKeyGeometry.Cell cell) {
         for (int i = 0; i < presses.size(); i++) if (presses.valueAt(i).cell == cell) return true;
         return false;
@@ -305,7 +347,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         if (enter || (shift && shiftState == 2) || (emojiKey && emojiMode)) bg = palette[4];
         int fg = (bg == palette[4]) ? onColor(bg) : palette[3];
         // Tombol sedikit tembus pandang supaya latar Yinlin tetap terlihat di sela tombol.
-        if (yinlin && bg != palette[4]) bg = withAlpha(bg, 0xD0);
+        if (yinlin && bg != palette[4]) bg = withAlpha(bg, 0xB0);
         rf.set(cell.l, cell.t, cell.r, cell.b);
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(bg);

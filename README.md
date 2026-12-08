@@ -17,7 +17,7 @@ Android 5+ - no ads - no internet
 | **Suggest** | Offline Indonesian + English word suggestions. New words are learned on the device. |
 | **Tools** | Undo, redo, select all, copy, cut and paste in one panel. |
 | **Emoji** | Offline search in Indonesian and English. |
-| **Themes** | Light, Dark, AMOLED, and Yinlin (violet wallpaper with puppet strings and lightning), with vibration and click sound. |
+| **Themes** | Light, Dark, AMOLED, and Yinlin (dark violet Yinlin fan-art wallpaper), with vibration and click sound. |
 | **Privacy** | Password and PIN fields get no suggestions, no undo, no tools and no emoji. |
 
 ## Install
@@ -38,6 +38,11 @@ Android 5+ - no ads - no internet
 ## Limitations
 
 - Indonesian layout. No swipe typing and no autocorrect yet.
-- Three themes. Background photos, key size/gap controls and long-press symbols from version 1 are not
-  in this rewrite yet.
+- Four themes. Custom background photos, key size/gap controls and long-press symbols from version 1 are
+  not in this rewrite yet.
 - Not tested on every device.
+
+## Credits
+
+Yinlin and Wuthering Waves belong to Kuro Games. The Yinlin theme uses fan art found on Pinterest;
+the artist is unknown. If you are the artist and want it removed, open an issue.

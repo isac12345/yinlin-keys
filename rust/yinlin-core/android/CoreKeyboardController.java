@@ -16,6 +16,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
     public interface Ui {
         void setLayout(Native.LayoutSpec spec);
         void setPalette(int[] palette);
+        void setTheme(int theme);
         void setPrivate(boolean isPrivate);
         void setShiftState(int state); // 0 mati, 1 sekali, 2 kunci
         void setSuggestions(List<String> words);
@@ -77,6 +78,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         this.host = host;
         this.env = env;
         Native.importLearned(env.loadLearned());
+        ui.setTheme(theme);
         ui.setPalette(Native.palette(theme));
     }
 
@@ -154,7 +156,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
 
     public void setOneHand(int mode) { oneHand = mode; rebuild(); }
 
-    public void setTheme(int index) { theme = index; ui.setPalette(Native.palette(index)); }
+    public void setTheme(int index) { theme = index; ui.setTheme(index); ui.setPalette(Native.palette(index)); }
 
     /** Hapus otomatis clipboard 30 detik setelah keyboard menyalin (hanya jika isi tidak berubah). Default mati. */
     public void setAutoClearClipboard(boolean on) { autoClearClipboard = on; }

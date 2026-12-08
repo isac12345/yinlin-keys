@@ -1,10 +1,14 @@
 package com.yinlin.keys;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Build;
@@ -50,6 +54,8 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private String emojiQuery = "";
     private List<String> emojiResults = Collections.emptyList();
     private CoreKeyboardListener listener;
+    private boolean yinlin;
+    private Bitmap wallpaper;
 
     private CoreKeyGeometry geom = CoreKeyGeometry.compute(null, 0, 1f);
     private float density = 1f;
@@ -105,6 +111,15 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     @Override public void setPalette(int[] p) {
         if (p != null && p.length == 5) { palette = p; invalidate(); }
+    }
+
+    @Override public void setTheme(int t) {
+        boolean on = t == 3;
+        if (on != yinlin) {
+            yinlin = on;
+            if (wallpaper != null) { wallpaper.recycle(); wallpaper = null; }
+        }
+        invalidate();
     }
 
     @Override public void setPrivate(boolean p) {
@@ -173,11 +188,93 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     // ---------- gambar ----------
 
     @Override protected void onDraw(Canvas c) {
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor(palette[0]);
-        c.drawRect(0, 0, getWidth(), getHeight(), fill);
+        if (yinlin) {
+            ensureWallpaper();
+            if (wallpaper != null) c.drawBitmap(wallpaper, 0, 0, null);
+        } else {
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor(palette[0]);
+            c.drawRect(0, 0, getWidth(), getHeight(), fill);
+        }
         drawStrip(c);
         for (CoreKeyGeometry.Cell cell : geom.cells) drawKey(c, cell);
+    }
+
+    private void ensureWallpaper() {
+        int w = getWidth(), h = getHeight();
+        if (wallpaper != null && wallpaper.getWidth() == w && wallpaper.getHeight() == h) return;
+        if (w > 0 && h > 0) buildWallpaper(w, h);
+    }
+
+    /** Latar tema Yinlin: ungu malam, benang boneka, dan kilat. Digambar sekali per ukuran. */
+    private void buildWallpaper(int w, int h) {
+        if (wallpaper != null) wallpaper.recycle();
+        wallpaper = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(wallpaper);
+        float cx = w / 2f;
+
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(new LinearGradient(0, 0, 0, h, 0xFF1E0C33, 0xFF07030D, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, fill);
+
+        fill.setShader(new RadialGradient(w * 0.78f, h * 0.20f, w * 0.58f,
+                new int[]{0x44A855FF, 0x00A855FF}, null, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, fill);
+
+        // Bulan samar di balik kilat.
+        fill.setShader(new RadialGradient(w * 0.80f, h * 0.18f, w * 0.20f,
+                new int[]{0x2EE8C15A, 0x00E8C15A}, null, Shader.TileMode.CLAMP));
+        c.drawCircle(w * 0.80f, h * 0.18f, w * 0.20f, fill);
+        fill.setShader(null);
+
+        // Palang boneka dan benang yang turun ke papan tombol.
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(dp(1.2f));
+        stroke.setColor(0x66E8C15A);
+        float barY = h * 0.10f, barW = w * 0.10f;
+        c.drawLine(cx - barW, barY - barW, cx + barW, barY + barW, stroke);
+        c.drawLine(cx - barW, barY + barW, cx + barW, barY - barW, stroke);
+
+        stroke.setStrokeWidth(dp(0.9f));
+        for (int i = 0; i < 6; i++) {
+            float sx = cx + (i - 2.5f) * barW * 0.55f;
+            float ex = w * (0.10f + i * 0.16f);
+            float ey = h * (0.80f + (i % 3) * 0.04f);
+            path.reset();
+            path.moveTo(sx, barY);
+            path.quadTo((sx + ex) / 2f + dp(12), h * 0.46f, ex, ey);
+            stroke.setColor(0x30D9C6FF);
+            c.drawPath(path, stroke);
+            fill.setColor(0x88E8C15A);
+            c.drawCircle(ex, ey, dp(1.6f), fill);
+        }
+
+        // Kilat ungu di sisi kanan.
+        float[] bolt = {0.88f, 0.02f, 0.79f, 0.22f, 0.86f, 0.24f, 0.74f, 0.48f, 0.81f, 0.50f, 0.70f, 0.72f};
+        path.reset();
+        path.moveTo(w * bolt[0], h * bolt[1]);
+        for (int i = 2; i < bolt.length; i += 2) path.lineTo(w * bolt[i], h * bolt[i + 1]);
+        stroke.setColor(0x33B37CFF);
+        stroke.setStrokeWidth(dp(5));
+        c.drawPath(path, stroke);
+        stroke.setColor(0xB3E3CCFF);
+        stroke.setStrokeWidth(dp(1.4f));
+        c.drawPath(path, stroke);
+
+        // Butir cahaya kecil, posisi tetap supaya tidak berkedip.
+        for (int i = 0; i < 26; i++) {
+            float x = ((i * 73 + 17) % 101) / 101f * w;
+            float y = ((i * 37 + 11) % 97) / 97f * h;
+            fill.setStyle(Paint.Style.FILL);
+            fill.setColor((i % 4 == 0) ? 0x33E8C15A : 0x2ED9C6FF);
+            c.drawCircle(x, y, dp(i % 3 == 0 ? 1.4f : 0.8f), fill);
+        }
+
+        // Bagian bawah lebih gelap agar huruf tombol tetap terbaca.
+        fill.setShader(new LinearGradient(0, h * 0.55f, 0, h,
+                0x0007030D, 0xCC07030D, Shader.TileMode.CLAMP));
+        c.drawRect(0, h * 0.55f, w, h, fill);
+        fill.setShader(null);
     }
 
     private boolean isPressed(CoreKeyGeometry.Cell cell) {
@@ -207,6 +304,8 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         int bg = isChar ? palette[1] : palette[2];
         if (enter || (shift && shiftState == 2) || (emojiKey && emojiMode)) bg = palette[4];
         int fg = (bg == palette[4]) ? onColor(bg) : palette[3];
+        // Tombol sedikit tembus pandang supaya latar Yinlin tetap terlihat di sela tombol.
+        if (yinlin && bg != palette[4]) bg = withAlpha(bg, 0xD0);
         rf.set(cell.l, cell.t, cell.r, cell.b);
         fill.setStyle(Paint.Style.FILL);
         fill.setColor(bg);

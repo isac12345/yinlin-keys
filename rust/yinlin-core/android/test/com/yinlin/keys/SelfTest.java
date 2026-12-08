@@ -49,6 +49,8 @@ public class SelfTest {
         Native.LayoutSpec layout; int[] palette; boolean priv; int shift = -1; List<String> sugg = new ArrayList<>(); boolean tools;
         public void setLayout(Native.LayoutSpec s) { layout = s; }
         public void setPalette(int[] p) { palette = p; }
+        int theme = -1;
+        public void setTheme(int t) { theme = t; }
         public void setPrivate(boolean p) { priv = p; }
         public void setShiftState(int s) { shift = s; }
         public void setSuggestions(List<String> w) { sugg = new ArrayList<>(w); }

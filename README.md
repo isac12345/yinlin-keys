@@ -17,7 +17,7 @@ Android 5+ - no ads - no internet
 | **Suggest** | Offline Indonesian + English word suggestions. New words are learned on the device. |
 | **Tools** | Undo, redo, select all, copy, cut and paste in one panel. |
 | **Emoji** | Offline search in Indonesian and English. |
-| **Themes** | Light, Dark, AMOLED, with vibration and click sound. |
+| **Themes** | Light, Dark, AMOLED, and Yinlin (violet wallpaper with puppet strings and lightning), with vibration and click sound. |
 | **Privacy** | Password and PIN fields get no suggestions, no undo, no tools and no emoji. |
 
 ## Install

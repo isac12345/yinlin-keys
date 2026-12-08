@@ -1,10 +1,12 @@
-//! Tiga tema: Terang, Gelap, AMOLED. Warna rata, tanpa gradasi, tanpa ungu.
+//! Empat tema: Terang, Gelap, AMOLED, Yinlin. Tiga tema pertama warna rata;
+//! Yinlin memakai latar ungu gelap bergambar benang boneka dan kilat di sisi Java.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
     Light,
     Dark,
     Amoled,
+    Yinlin,
 }
 
 /// Warna ARGB.
@@ -22,6 +24,7 @@ impl Theme {
         match i {
             1 => Theme::Dark,
             2 => Theme::Amoled,
+            3 => Theme::Yinlin,
             _ => Theme::Light,
         }
     }
@@ -44,6 +47,7 @@ impl Theme {
             Theme::Light => 0,
             Theme::Dark => 1,
             Theme::Amoled => 2,
+            Theme::Yinlin => 3,
         }
     }
 
@@ -69,6 +73,13 @@ impl Theme {
                 key_special: 0xFF1E2024,
                 text: 0xFFF2F2F2,
                 accent: 0xFF4C9AFF,
+            },
+            Theme::Yinlin => Palette {
+                background: 0xFF120A1E,
+                key: 0xFF241436,
+                key_special: 0xFF35204D,
+                text: 0xFFF1E7FF,
+                accent: 0xFFE8C15A,
             },
         }
     }
@@ -106,7 +117,7 @@ mod tests {
 
     #[test]
     fn text_is_readable_on_keys() {
-        for t in [Theme::Light, Theme::Dark, Theme::Amoled] {
+        for t in [Theme::Light, Theme::Dark, Theme::Amoled, Theme::Yinlin] {
             let p = t.palette();
             assert!(contrast(p.text, p.key) >= 7.0, "{t:?} key");
             assert!(contrast(p.text, p.key_special) >= 4.5, "{t:?} special");
@@ -123,7 +134,7 @@ mod tests {
 
     #[test]
     fn accent_contrast_at_least_4_5() {
-        for t in [Theme::Light, Theme::Dark, Theme::Amoled] {
+        for t in [Theme::Light, Theme::Dark, Theme::Amoled, Theme::Yinlin] {
             let p = t.palette();
             assert!(contrast(p.accent, p.background) >= 4.5, "{t:?} bg");
             assert!(contrast(p.accent, p.key) >= 4.5, "{t:?} key");
@@ -137,7 +148,7 @@ mod tests {
         assert_eq!(Theme::from_legacy_background(0xFFF2F3F5), Theme::Light);
         assert_eq!(Theme::from_legacy_background(0xFF1C1E22), Theme::Dark);
         assert_eq!(Theme::from_legacy_background(0xFF2A0F3C), Theme::Dark);
-        for t in [Theme::Light, Theme::Dark, Theme::Amoled] {
+        for t in [Theme::Light, Theme::Dark, Theme::Amoled, Theme::Yinlin] {
             assert_eq!(Theme::from_index(t.index()), t);
         }
     }
@@ -166,11 +177,22 @@ mod tests {
     }
 
     #[test]
-    fn accent_is_not_purple() {
+    fn neutral_accent_is_blue() {
         for t in [Theme::Light, Theme::Dark, Theme::Amoled] {
             let a = t.palette().accent;
             let (r, g, b) = ((a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF);
             assert!(b > r && b > g && r < g + 60, "{t:?} harus biru, bukan ungu");
         }
+    }
+
+    #[test]
+    fn yinlin_is_violet_with_gold() {
+        let p = Theme::Yinlin.palette();
+        let (r, g, b) = ((p.background >> 16) & 0xFF, (p.background >> 8) & 0xFF, p.background & 0xFF);
+        assert!(b > r && r > g, "latar Yinlin harus ungu gelap");
+        let (r, g, b) = ((p.accent >> 16) & 0xFF, (p.accent >> 8) & 0xFF, p.accent & 0xFF);
+        assert!(r > b && g > b, "aksen Yinlin harus emas");
+        assert_eq!(Theme::from_index(3), Theme::Yinlin);
+        assert_eq!(Theme::Yinlin.index(), 3);
     }
 }

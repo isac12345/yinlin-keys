@@ -5,12 +5,13 @@ import android.content.SharedPreferences;
 
 /** Pengaturan tersimpan (SharedPreferences), dibaca ringan tanpa library. */
 final class Prefs {
-    static final String[] THEME_NAMES = {"Terang", "Gelap", "AMOLED"};
+    static final String[] THEME_NAMES = {"Terang", "Gelap", "AMOLED", "Yinlin"};
     // kbg, key, key2, text, accent, accentText
     static final int[][] THEMES = {
         {0xFFF2F3F5, 0xFFFFFFFF, 0xFFDADDE2, 0xFF1B1D21, 0xFF1A56C8, 0xFFFFFFFF},
         {0xFF1C1E22, 0xFF2B2E34, 0xFF3A3E46, 0xFFEDEEF0, 0xFF5B9BFF, 0xFF10202A},
-        {0xFF000000, 0xFF121315, 0xFF1E2024, 0xFFF2F2F2, 0xFF4C9AFF, 0xFF10202A}
+        {0xFF000000, 0xFF121315, 0xFF1E2024, 0xFFF2F2F2, 0xFF4C9AFF, 0xFF10202A},
+        {0xFF120A1E, 0xFF241436, 0xFF35204D, 0xFFF1E7FF, 0xFFE8C15A, 0xFF241436}
     };
     // Warna latar 8 tema lama, urut indeks penyimpanan "theme".
     private static final int[] LEGACY_BG = {

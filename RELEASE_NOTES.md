@@ -4,6 +4,7 @@ Versi uji mesin baru: tampilan Java, inti Rust.
 
 - Saran kata Indonesia + Inggris, kata baru dipelajari di perangkat.
 - Panel alat: Undo, Redo, Semua, Salin, Potong, Tempel.
+- Shift otomatis di awal kalimat; satu ketukan mematikannya, ketukan berikutnya mengunci.
 - Emoji dengan pencarian Indonesia/Inggris, tanpa internet.
 - Tema Terang, Gelap, AMOLED. Getar (bisa diatur lamanya) dan suara klik bisa dimatikan.
 - Mode satu tangan kiri/kanan.

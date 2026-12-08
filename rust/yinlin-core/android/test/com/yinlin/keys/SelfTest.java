@@ -100,6 +100,16 @@ public class SelfTest {
         check("suggest makan", r.ui.sugg.contains("makan"), true);
         check("tools shown", r.ui.tools, true);
 
+        // 1b. auto-caps: satu ketukan shift mematikan, bukan langsung mengunci
+        r = new Rig(); r.start(TEXT, 0);
+        check("auto shift on at start", r.ui.shift, 1);
+        r.c.onKey("shift");
+        check("shift tap cancels auto caps", r.ui.shift, 0);
+        r.c.onKey("c:a"); r.ed.flush(r.c);
+        check("lowercase after cancel", r.text(), "a");
+        r.c.onKey("shift");
+        check("shift once manual", r.ui.shift, 1);
+
         // 2. update seleksi tertunda saat mengetik cepat tidak menghapus riwayat
         r = new Rig(); r.start(0x1, 0);
         r.type("abc");

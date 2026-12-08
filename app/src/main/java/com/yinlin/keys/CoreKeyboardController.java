@@ -60,6 +60,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
     private int theme;
     private int selStart, selEnd;
     private final ArrayDeque<Long> expectedSel = new ArrayDeque<>();
+    private boolean autoShift; // shift otomatis dari aplikasi (awal kalimat), bukan dari tombol
     private int clipChecksLeft;
     private boolean autoClearClipboard; // default mati: salinan biasa tidak boleh hilang sendiri
     private boolean acceptNextUpdate;   // setelah Pilih semua: update seleksi berikutnya bukan perubahan teks
@@ -92,6 +93,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         this.policy = Native.policy(inputType);
         this.symbols = false;
         this.shiftState = 0;
+        this.autoShift = false;
         this.selStart = Math.max(0, initSelStart);
         this.selEnd = Math.max(this.selStart, initSelEnd);
         this.expectedSel.clear();
@@ -197,8 +199,13 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         } else if (action.equals("enter")) {
             enter(ic);
         } else if (action.equals("shift")) {
-            shiftState = (shiftState + 1) % 3;
-            ui.setShiftState(shiftState);
+            // Saat auto-caps menyala sendiri, satu ketukan mematikannya (bukan mengunci).
+            if (autoShift) {
+                autoShift = false;
+            } else {
+                shiftState = (shiftState + 1) % 3;
+            }
+            ui.setShiftState(displayShift());
             rebuild();
         } else if (action.equals("sym")) {
             symbols = true;
@@ -355,6 +362,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             if (!w.isEmpty()) Native.learn(inputType, w);
         }
         commit(ic, text);
+        autoShift = false;
         if (shiftState == 1) shiftState = 0;
         afterEdit();
     }
@@ -452,20 +460,24 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         InputConnection ic = host.inputConnection();
         if (ic != null && (policy & Native.P_AUTOCAP) != 0 && shiftState != 2) {
             int caps = ic.getCursorCapsMode(inputType);
-            int want = caps != 0 ? 1 : 0;
-            if (want != shiftState) {
-                shiftState = want;
-                ui.setShiftState(shiftState);
+            boolean want = caps != 0;
+            if (want != autoShift) {
+                autoShift = want;
                 rebuild();
                 return;
             }
         }
-        ui.setShiftState(shiftState);
+        ui.setShiftState(displayShift());
+    }
+
+    /** 0 mati, 1 sekali/otomatis, 2 kunci. */
+    private int displayShift() {
+        return shiftState != 0 ? shiftState : (autoShift ? 1 : 0);
     }
 
     private void rebuild() {
-        ui.setLayout(Native.layout(inputType, symbols, shiftState != 0, env.isLandscape(), oneHand));
-        ui.setShiftState(shiftState);
+        ui.setLayout(Native.layout(inputType, symbols, displayShift() != 0, env.isLandscape(), oneHand));
+        ui.setShiftState(displayShift());
     }
 
     private void refreshSuggestions() {

@@ -1,0 +1,22 @@
+[package]
+name = "yinlin-core"
+version = "0.1.0"
+edition = "2021"
+description = "Inti keyboard Yinlin: layout, input type, privasi, kamus ID+EN, emoji, undo/redo"
+
+[lib]
+name = "yinlin_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+android = ["dep:jni"]
+
+[dependencies]
+jni = { version = "0.21", optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

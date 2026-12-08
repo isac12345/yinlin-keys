@@ -6,3 +6,7 @@ local.properties
 *.jks
 *.keystore
 keystore*
+
+# Rust
+rust/yinlin-core/target/
+rust/yinlin-core/dist/

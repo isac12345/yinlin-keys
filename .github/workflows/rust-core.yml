@@ -1,0 +1,82 @@
+name: Build Rust core
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'rust/yinlin-core/**'
+      - '.github/workflows/rust-core.yml'
+  pull_request:
+    paths:
+      - 'rust/yinlin-core/**'
+      - '.github/workflows/rust-core.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust/yinlin-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Tes host
+        run: cargo test --all-targets
+      - name: Cek fitur Android
+        run: cargo check --features android
+      - name: Clippy
+        run: cargo clippy --all-targets --features android
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+          - abi: armeabi-v7a
+            target: armv7-linux-androideabi
+    defaults:
+      run:
+        working-directory: rust/yinlin-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Tambah target
+        run: rustup target add ${{ matrix.target }}
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: 28.2.13676358
+          add-to-path: false
+      - name: Pasang cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build ${{ matrix.abi }}
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: cargo ndk -t ${{ matrix.abi }} -o dist build --release --features android
+      - name: Ukur dan cek ${{ matrix.abi }}
+        run: |
+          set -eu
+          so="dist/${{ matrix.abi }}/libyinlin_core.so"
+          test -f "$so"
+          {
+            echo "## ${{ matrix.abi }}"
+            echo '```'
+            ls -lh "$so"
+            stat -c 'size=%s bytes' "$so"
+            sha256sum "$so"
+            readelf -lW "$so" | grep LOAD
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yinlin-core-${{ matrix.abi }}
+          path: rust/yinlin-core/dist/${{ matrix.abi }}/libyinlin_core.so
+          retention-days: 14

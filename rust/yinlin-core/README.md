@@ -37,7 +37,7 @@ Semua kelas baru berawalan `Core` supaya tidak menimpa `KeyboardView.java` lama 
 
 | File | Fungsi |
 |---|---|
-| `CoreKeyboardView` | View Canvas: tombol dari layout Rust, label Enter (Kirim/Cari/...), strip 4 mode: saran, panel alat (Undo, Redo, Semua, Salin, Potong, Tempel), pencarian emoji, perisai mode privat; multi-sentuh, tahan Backspace, geser spasi, getar dan suara klik |
+| `CoreKeyboardView` | View Canvas: tombol dari layout Rust, label Enter (Kirim/Cari/...), strip 4 mode: saran, panel alat (Undo, Redo, Semua, Salin, Potong, Tempel), pencarian emoji, perisai mode privat; multi-sentuh, tahan Backspace, geser spasi, getar efek klik bawaan Android dan suara klik |
 | `CoreKeyboardController` | Perekat Native + InputConnection: ketik, hapus (emoji utuh), Enter sesuai aksi IME, shift sekali/kunci, auto-caps, simbol, saran, undo/redo, salin/potong/tempel, emoji, kata belajar, clipboard |
 | `CoreKeyboardListener` | Antarmuka peristiwa View -> controller |
 | `CoreKeyGeometry` | Posisi tombol dan strip tanpa Android (bisa dites JVM) |

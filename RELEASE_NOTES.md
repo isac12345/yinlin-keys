@@ -6,7 +6,7 @@ Versi uji mesin baru: tampilan Java, inti Rust.
 - Panel alat: Undo, Redo, Semua, Salin, Potong, Tempel.
 - Shift otomatis di awal kalimat; satu ketukan mematikannya, ketukan berikutnya mengunci.
 - Emoji dengan pencarian Indonesia/Inggris, tanpa internet.
-- Tema Terang, Gelap, AMOLED. Getar (bisa diatur lamanya) dan suara klik bisa dimatikan.
+- Tema Terang, Gelap, AMOLED. Getar memakai efek klik bawaan Android; suara klik bisa dimatikan.
 - Mode satu tangan kiri/kanan.
 - Kolom password/PIN: tanpa saran, tanpa undo, tanpa alat, tanpa emoji.
 - Label tombol Enter menyesuaikan aplikasi (Cari, Kirim, Buka, Selesai).

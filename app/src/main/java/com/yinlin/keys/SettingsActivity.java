@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.Editable;
@@ -309,12 +310,15 @@ public class SettingsActivity extends Activity {
                 setB("haptic", v == 1);
             }
         });
-        slider(root, "Lama getar", 4, 40, P.vibMs(), " ms", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("vi", v);
-            }
-        });
+        if (Build.VERSION.SDK_INT < 29) {
+            // Android 10+ memakai efek klik bawaan yang tidak memakai durasi.
+            slider(root, "Lama getar", 4, 40, P.vibMs(), " ms", new Cb() {
+                @Override
+                public void on(int v) {
+                    setI("vi", v);
+                }
+            });
+        }
         sw(root, "Suara klik", P.sound(), new Cb() {
             @Override
             public void on(int v) {

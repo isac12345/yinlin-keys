@@ -377,7 +377,10 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private void haptic() {
         if (hapticEnabled && vib != null && vib.hasVibrator()) {
             try {
-                if (Build.VERSION.SDK_INT >= 26) {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    // Efek bawaan pabrik: lebih padat daripada getaran datar.
+                    vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK));
+                } else if (Build.VERSION.SDK_INT >= 26) {
                     vib.vibrate(VibrationEffect.createOneShot(vibrationMs, VibrationEffect.DEFAULT_AMPLITUDE));
                 } else {
                     vib.vibrate(vibrationMs);

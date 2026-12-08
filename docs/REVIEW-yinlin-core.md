@@ -450,3 +450,64 @@ aksen Terang, matikan belajar untuk kolom pencarian, dan tabel migrasi tema.
 B bukan pilihan fitur. Build arm64 lewat CI harus jalan paralel dengan A, bukan
 dipilih sebagai pengganti. C dikerjakan sebelum kamus diperbesar, bukan sekarang.
 D menunggu A dan build CI selesai.
+
+## Verifikasi ronde 3
+
+Tanggal: 2026-12-08
+Sumber: yinlin.zip 27.530 byte, 15 file, 1.949 baris. Tetap review statis.
+Crate sudah masuk repo di `rust/yinlin-core/`.
+
+### Terbukti di CI
+
+- Workflow: `.github/workflows/rust-core.yml`, commit `4ba64fb`.
+- Run `47982838780` sukses.
+- 46 tes lulus. `cargo check --features android` dan clippy juga lulus.
+- arm64-v8a: 446.688 byte (436 KiB).
+- armeabi-v7a: 301.336 byte (294 KiB).
+- Semua segmen LOAD arm64 selaras 0x4000, jadi siap untuk halaman 16 KB.
+- Artifact `.so` disimpan 14 hari oleh GitHub Actions.
+
+### Yang diverifikasi
+
+- Aksen Terang `#1A56C8`: 5,89:1 di latar, 6,54:1 di tombol, 4,69:1 di latar
+  tema Terang lama. Tes aksen minimal 4,5:1 ada untuk tiga tema.
+- FILTER: saran tetap tampil, belajar kata dimatikan.
+- Saran dibatasi 20 hasil dan 4000 entri per permintaan.
+- Undo/redo, geser spasi, clipboard, dan migrasi tema sudah ada di JNI dan Java.
+- Password dan PIN tidak dicatat, dan riwayatnya dibersihkan.
+- Delapan warna latar tema lama dipetakan dengan benar. Tes untuk kedelapan
+  warna ditambahkan di repo:
+
+| Indeks lama | Tema lama | Warna latar | Tema baru |
+|---|---|---|---|
+| 0 | Yinlin | `#1A1030` | Gelap (1) |
+| 1 | Terang | `#D5DBE2` | Terang (0) |
+| 2 | Gelap | `#1A2027` | Gelap (1) |
+| 3 | Laut | `#0D3846` | Gelap (1) |
+| 4 | Hutan | `#1F2E24` | Gelap (1) |
+| 5 | Amoled | `#000000` | AMOLED (2) |
+| 6 | Sakura | `#F3D9E1` | Terang (0) |
+| 7 | Pasir | `#E6DCC8` | Terang (0) |
+
+- Fallback aksen di `Native.java` sudah diperbaiki dari `#2F6FED` ke `#1A56C8`.
+
+### Catatan tahap A
+
+- `recordEdit` hanya mencatat edit yang dilakukan IME. Panggil `resetField` di
+  `onStartInput`. Pertimbangkan juga memanggilnya saat seleksi berubah di luar
+  IME, supaya undo tidak memakai posisi lama.
+- `swipeFeed` mengembalikan jumlah karakter, bukan unit UTF-16. Sisi Java harus
+  memakai `offsetByCodePoints` agar emoji tidak terbelah.
+- `clipShouldClear` harus dipanggil berkala. Kalau proses keyboard mati,
+  clipboard tidak dibersihkan.
+- `push` pada `suggest` masih mengalokasikan String per kandidat dan mengurutkan
+  top-k setiap sisipan. Aman untuk 4000 entri, tetapi masih bisa dioptimalkan.
+- Migrasi tema lebih aman lewat tabel indeks lama, karena `Prefs` sudah menyimpan
+  indeks. Pemetaan lewat warna sekarang benar untuk delapan tema, tetapi lebih
+  rapuh kalau warna lama berubah.
+
+### Putusan
+
+C selesai. Berikutnya B: tulis view keyboard di Java memakai layout Rust, lalu
+sambungkan ke `YinlinIME`. A tidak perlu karena crate sudah masuk repo. D sudah
+selesai dengan review ini.

@@ -405,3 +405,48 @@ Perbaikan:
 - Ukuran .so arm64 belum diukur.
 - Klaim 28 tes lulus diterima dari penulis crate; jumlah tesnya cocok, tetapi
   eksekusinya tidak saya ulangi karena aturan no-build di HP.
+
+## Verifikasi ronde 2
+
+Tanggal: 2026-12-08
+Sumber: yinlin.zip versi baru. 15 file, 1.562 baris. Tetap review statis.
+
+### Yang terbukti
+
+- Paket Java dan sembilan awalan JNI sekarang `com.yinlin.keys` dan
+  `Java_com_yinlin_keys_Native_`.
+- `Native.kt` sudah diganti `android/Native.java`. Ada fallback untuk library
+  gagal dimuat, layout rusak, dan palet gagal.
+- `panic = "abort"` sudah hilang. Setiap fungsi JNI dibungkus `catch_unwind`,
+  dan kegagalan policy mengembalikan bit privat.
+- Password angka memakai numpad, dan angka bertanda mendapat tombol minus.
+- Ekspor, impor, dan hapus kata belajar sudah diekspos ke JNI.
+- Pembersih clipboard membandingkan hash isi, bukan hanya waktu.
+- Undo/redo dan geser spasi memakai satuan UTF-16, dengan tes emoji.
+- Palet dikirim sebagai `#AARRGGBB`, dan parser Java menolak data rusak.
+- Jumlah tes sekarang 36, cocok dengan klaim.
+
+### Yang belum beres dari review lama
+
+- Aksen tema Terang masih `#2F6FED` di latar `#F2F3F5`. Kontras 4.10:1, masih
+  di bawah 4.5:1. Tes kontras aksen belum ditambahkan.
+- `TYPE_TEXT_VARIATION_FILTER` (0xB0) masih mendapat saran dan belajar kata.
+  Privasi kolom pencarian belum diperbaiki.
+- Migrasi delapan tema lama ke tiga tema baru belum ada. Pengguna lama bisa
+  melihat tema berubah setelah update.
+- `suggest` masih memasukkan semua kata berawalan ke HashMap lalu mengurutkan
+  semuanya. Ini diketahui penulis dan belum diperbaiki.
+- Alignment 16 KB, build arm64/armv7, ukuran `.so`, dan perilaku di perangkat
+  belum diuji.
+- Penyimpanan kata belajar ke SharedPreferences dan tombol hapusnya di UI masih
+  tugas sisi Java.
+
+### Putusan
+
+Pilih A: ekspos undo/redo, geser spasi, dan pembersih clipboard ke JNI beserta
+sisi Java-nya. Sebelum atau bersama A, selesaikan tiga perbaikan kecil: kontras
+aksen Terang, matikan belajar untuk kolom pencarian, dan tabel migrasi tema.
+
+B bukan pilihan fitur. Build arm64 lewat CI harus jalan paralel dengan A, bukan
+dipilih sebagai pengganti. C dikerjakan sebelum kamus diperbesar, bukan sekarang.
+D menunggu A dan build CI selesai.

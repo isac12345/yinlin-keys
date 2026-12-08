@@ -3,8 +3,8 @@ package com.yinlin.keys;
 import android.view.inputmethod.InputConnection;
 
 /** Menggeser kursor per code point agar emoji (pasangan surrogat) tidak terbelah. */
-final class CursorMover {
-    private CursorMover() {}
+final class CoreCursorMover {
+    private CoreCursorMover() {}
 
     /**
      * @param selStart awal seleksi (UTF-16), @param selEnd akhir seleksi

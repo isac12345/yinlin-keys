@@ -23,7 +23,8 @@ impl EmojiIndex {
     pub fn search(&self, query: &str, max: usize) -> Vec<String> {
         let q = query.trim().to_lowercase();
         if q.is_empty() {
-            return Vec::new();
+            // Tanpa kata kunci: emoji populer (urutan di data/emoji.tsv).
+            return self.items.iter().take(max).map(|i| i.0.clone()).collect();
         }
         let mut hits: Vec<(u8, usize, &str)> = Vec::new();
         for (i, (e, kws)) in self.items.iter().enumerate() {
@@ -46,12 +47,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn data_file_is_wellformed() {
+        let x = EmojiIndex::builtin();
+        assert!(x.items.len() >= 100);
+        for (e, kws) in &x.items {
+            assert!(!e.is_empty() && !kws.is_empty() && kws.iter().all(|k| !k.is_empty()), "{e}");
+        }
+        assert_eq!(x.search("boba", 1), vec!["🧋"]);
+        assert_eq!(x.search("indonesia", 1), vec!["🇮🇩"]);
+    }
+
+    #[test]
     fn indonesian_and_english() {
         let x = EmojiIndex::builtin();
         assert_eq!(x.search("nangis", 3)[0], "😭");
         assert_eq!(x.search("coffee", 3)[0], "☕");
         assert!(x.search("kop", 3).contains(&"☕".to_string()));
         assert!(x.search("zzzz", 3).is_empty());
-        assert!(x.search("", 3).is_empty());
+        assert_eq!(x.search("", 3), vec!["😀", "😂", "🤣"]);
+        assert_eq!(x.search("  ", 2).len(), 2);
     }
 }

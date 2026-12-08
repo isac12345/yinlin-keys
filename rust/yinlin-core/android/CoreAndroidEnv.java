@@ -10,14 +10,14 @@ import android.os.Handler;
 import android.os.Looper;
 
 /** Implementasi Env berbasis Android. Kata hasil belajar disimpan di penyimpanan privat aplikasi. */
-public final class AndroidEnv implements KeyboardController.Env {
+public final class CoreAndroidEnv implements CoreKeyboardController.Env {
     private static final String PREFS = "yinlin_keys";
     private static final String KEY_LEARNED = "learned";
 
     private final Context ctx;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    public AndroidEnv(Context ctx) { this.ctx = ctx.getApplicationContext(); }
+    public CoreAndroidEnv(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
     @Override public String loadLearned() {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LEARNED, "");
@@ -49,6 +49,13 @@ public final class AndroidEnv implements KeyboardController.Env {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    @Override public void writeClipboard(String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("", text));
+        } catch (RuntimeException ignored) {}
     }
 
     @Override public void clearClipboard() {

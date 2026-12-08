@@ -10,7 +10,7 @@ Inti keyboard Yinlin dalam Rust: kecil, tanpa internet, dwibahasa ID+EN.
 | `layout` | Huruf, simbol, numpad, desimal, telepon, tanggal/waktu, email, URL; landscape; satu tangan |
 | `privacy` | Auto-bersih clipboard (`ClipboardGuard`); password = mode privat |
 | `dict` | Saran kata ID+EN+slang, belajar kata, ekspor/impor |
-| `emoji` | Cari emoji offline dengan kata Indonesia/Inggris |
+| `emoji` | Cari emoji offline dengan kata Indonesia/Inggris (122 entri) |
 | `edit` | Undo/redo berbasis operasi, geser spasi untuk kursor |
 | `theme` | Terang, Gelap, AMOLED (tanpa gradasi, tanpa ungu), kontras teruji |
 | `jni_bridge` | Fungsi JNI (fitur `android`) |
@@ -19,7 +19,7 @@ Inti keyboard Yinlin dalam Rust: kecil, tanpa internet, dwibahasa ID+EN.
 ```
 cargo test
 ```
-46 tes lulus (matriks input type, PIN/numpad, tombol minus, layout, privasi password, hash clipboard, kamus, emoji, undo/redo UTF-16, kontras tema dan aksen ≥ 4.5:1, palet hex, kolom pencarian, batas pemindaian saran, undo tidak dicatat di kolom privat, migrasi 8 tema lama).
+47 tes lulus (matriks input type, PIN/numpad, tombol minus, layout, privasi password, hash clipboard, kamus, emoji termasuk data 122 entri, undo/redo UTF-16, kontras tema dan aksen ≥ 4.5:1, palet hex, kolom pencarian, batas pemindaian saran, undo tidak dicatat di kolom privat, migrasi 8 tema lama).
 
 ## Build Android
 ```
@@ -30,38 +30,29 @@ cargo ndk -t arm64-v8a -t armeabi-v7a -o app/src/main/jniLibs build --release --
 Salin `android/Native.java` ke `app/src/main/java/com/yinlin/keys/` (proyek Java murni, tanpa Kotlin). **Paket `com.yinlin.keys`** (sesuai app); kalau berubah, ganti
 `package` di Java dan awalan `Java_com_yinlin_keys_Native_` di `src/jni_bridge.rs`.
 
-## Pasang ke IME
-- `onStartInputView(info)`: `ctl.onStartInput(info, restarting)` (bukan `onStartInput`, karena view baru ada setelah `onCreateInputView`).
-- Gambar tombol dari `Native.layout(...)` (tidak pernah null; ada fallback QWERTY); `weight` = bobot lebar, `action` = `c:x`, `t:teks`, `shift`, `bksp`, `enter`, `space`, `sym`, `abc`, `emoji`.
-- Saran: `Native.suggest` (otomatis kosong untuk password). Belajar: `Native.learn` saat kata selesai.
-- Undo/redo, geser spasi, dan clipboard sudah diekspos ke JNI sejak tahap A (`recordEdit`, `undo`, `redo`, `resetField`, `swipeBegin`, `swipeFeed`, `clipNote`, `clipShouldClear`, `clipDone`).
-- Kata hasil belajar: `Native.exportLearned()` saat IME ditutup → simpan di SharedPreferences; `Native.importLearned()` saat IME dibuat (sudah dilakukan `KeyboardController`); `Native.forgetLearned()` untuk tombol hapus (hapus juga salinan di SharedPreferences).
-- Posisi undo/redo memakai UTF-16 code unit (sama dengan Android). `ClipboardGuard` mencocokkan hash isi clipboard, bukan hanya waktu.
-- Tidak memakai `panic = "abort"`; setiap fungsi JNI dibungkus `catch_unwind`, dan kegagalan native dianggap kolom privat.
-
 ## Tahap B: view keyboard (Java, `android/`)
-File baru (salin ke `com/yinlin/keys/`; jangan menimpa `Native.java` jika sudah kalian ubah).
-**Peringatan:** `KeyboardView.java` di sini akan menimpa `KeyboardView.java` lama di app. Jangan salin buta; ganti nama kelas baru atau hapus pemakaian lama dengan sadar.
+Semua kelas baru berawalan `Core` supaya tidak menimpa `KeyboardView.java` lama di app:
+`CoreKeyboardView`, `CoreKeyboardController`, `CoreKeyboardListener`, `CoreKeyGeometry`,
+`CoreCursorMover`, `CoreAndroidEnv`. `Native.java` tetap bernama sama; jangan timpa jika sudah diubah.
 
 | File | Fungsi |
 |---|---|
-| `KeyboardView` | View Canvas: tombol dari layout Rust, strip saran, perisai mode privat, tombol Undo/Redo/Pilih semua, ketuk, tahan Backspace (ulang), geser spasi, multi-sentuh |
-| `KeyboardController` | Perekat Native + InputConnection: ketik, hapus (emoji utuh), enter sesuai aksi IME, shift sekali/kunci, auto-caps, simbol, saran, undo/redo, kata belajar, clipboard 30 detik |
-| `KeyboardListener` | Antarmuka peristiwa View -> controller |
-| `KeyGeometry` | Hitungan posisi tombol/strip tanpa Android (bisa dites JVM) |
-| `CursorMover` | Geser kursor per code point (emoji tidak terbelah) |
-| `AndroidEnv` | SharedPreferences, Handler, ClipboardManager |
+| `CoreKeyboardView` | View Canvas: tombol dari layout Rust, label Enter (Kirim/Cari/...), strip 4 mode: saran, panel alat (Batal, Ulang, Semua, Salin, Potong, Tempel), pencarian emoji, perisai mode privat; multi-sentuh, tahan Backspace, geser spasi |
+| `CoreKeyboardController` | Perekat Native + InputConnection: ketik, hapus (emoji utuh), Enter sesuai aksi IME, shift sekali/kunci, auto-caps, simbol, saran, undo/redo, salin/potong/tempel, emoji, kata belajar, clipboard |
+| `CoreKeyboardListener` | Antarmuka peristiwa View -> controller |
+| `CoreKeyGeometry` | Posisi tombol dan strip tanpa Android (bisa dites JVM) |
+| `CoreCursorMover` | Geser kursor per code point (emoji tidak terbelah) |
+| `CoreAndroidEnv` | SharedPreferences, Handler, ClipboardManager |
 
-Contoh service:
+Contoh service (pakai `onStartInputView`, bukan `onStartInput`, karena view baru ada setelah `onCreateInputView`):
 ```java
 public class YinlinIme extends InputMethodService {
-    private KeyboardView view; private KeyboardController ctl;
+    private CoreKeyboardView view; private CoreKeyboardController ctl;
     @Override public View onCreateInputView() {
-        view = new KeyboardView(this);
-        ctl = new KeyboardController(view, new KeyboardController.Host() {
+        view = new CoreKeyboardView(this);
+        ctl = new CoreKeyboardController(view, new CoreKeyboardController.Host() {
             public InputConnection inputConnection() { return getCurrentInputConnection(); }
-            public void onEmojiRequested() { /* buka panel emoji; data: Native.emoji(query, 24) */ }
-        }, new AndroidEnv(this));
+        }, new CoreAndroidEnv(this));
         view.setListener(ctl);
         return view;
     }
@@ -77,28 +68,28 @@ public class YinlinIme extends InputMethodService {
     }
 }
 ```
-Pengaturan: `ctl.setOneHand(0|1|2)`, `ctl.setTheme(0|1|2)`, `ctl.forgetLearnedData()`.
+Pengaturan: `ctl.setOneHand(0|1|2)`, `ctl.setTheme(0|1|2)`, `ctl.setAutoClearClipboard(boolean)`, `ctl.forgetLearnedData()`.
+Kata belajar otomatis diimpor di konstruktor controller dan disimpan saat `onFinishInput`.
 
-Catatan perilaku:
-- Riwayat undo dikosongkan jika seleksi berubah di luar IME (ketuk, aplikasi mengubah teks). Update seleksi dari edit IME sendiri dikenali lewat antrean harapan, termasuk update antara dan update gabungan.
-- Kolom password/PIN: tanpa saran, tanpa undo, tanpa tombol alat, perisai tampil.
-- Clipboard hanya dibersihkan selama proses keyboard hidup (pengecekan tiap 5 detik, maks. 5 menit).
-- `swipeFeed` menghasilkan karakter; `CursorMover` mengubahnya ke code point.
+Perilaku:
+- **Strip:** saran kata muncul saat mengetik; tombol "..." di kanan membuka panel alat dan otomatis tertutup saat saran muncul. Tombol alat dan toggle disembunyikan jika lebar keyboard < 260dp.
+- **Emoji:** tombol di kolom bawah membuka mode emoji. Huruf yang diketik masuk kotak kueri di strip (bukan ke editor), hasil pencarian kata Indonesia/Inggris tampil (maks. 6, tanpa kategori/riwayat), ketuk untuk menyisipkan (tetap terbuka). Backspace pada kueri kosong, Enter, atau tombol emoji lagi menutupnya. Tidak tersedia di kolom privat.
+- **Salin/Potong/Tempel:** lewat clipboard sistem dan dicatat untuk undo (tempel dibaca lewat `Env.readClipboard`, bukan menu konteks, supaya bisa di-undo). Tidak tersedia di kolom privat. Salin/potong butuh teks terpilih; pakai "Semua" dulu jika perlu.
+- **Pilih semua** tidak menghapus riwayat undo.
+- **Undo** dikosongkan jika seleksi/teks berubah di luar IME. Update seleksi dari edit IME sendiri dikenali lewat antrean harapan (update antara dan gabungan).
+- **Password/PIN:** tanpa saran, tanpa undo, tanpa alat, tanpa emoji, perisai tampil.
+- **Clipboard:** hapus otomatis 30 detik MATI secara default (salinan biasa tidak boleh hilang sendiri); aktifkan lewat `setAutoClearClipboard(true)`. Hanya berjalan selama proses keyboard hidup.
+- `swipeFeed` menghasilkan karakter; `CoreCursorMover` mengubahnya ke code point.
 
-Tes logika di JVM (58 pemeriksaan: ketik/auto-caps, update seleksi tertunda, ketukan luar, emoji, geser spasi, password/PIN, ganti seleksi, saran, enter, clipboard, shift, kata belajar, geometri, satu tangan):
-```
-cargo build --release --features android
-ANDROID_JAR=$ANDROID_HOME/platforms/android-33/android.jar bash android/run-selftest.sh
-```
-Stub `android.graphics.Color` disertakan di `android/test/stub/`, jadi script tidak butuh direktori stub eksternal lagi. CI (`job java` di `rust-core.yml`) menjalankan langkah ini.
+Tes logika di JVM: `ANDROID_JAR=... android/run-selftest.sh` (100 pemeriksaan: ketik/auto-caps, update seleksi tertunda, ketukan luar, emoji UTF-16, geser spasi, password/PIN, ganti seleksi, saran, Enter dan labelnya, clipboard, salin/potong/tempel, pilih semua, mode emoji, shift, kata belajar, geometri semua mode strip, satu tangan). Stub `android.graphics.Color` disertakan di `android/test/stub/`.
 
 ## Sudah diverifikasi
-- CI: 46 tes Rust lulus, `cargo check --features android` dan clippy lulus; build arm64-v8a + armeabi-v7a sukses.
-- CI job `java`: `javac -Xlint:all` tanpa peringatan dan `SelfTest` 58 pemeriksaan lulus.
-- `Native.java` dikompilasi dengan javac (stub `android.graphics.Color`) dan dijalankan memanggil `.so` Rust: kebijakan, layout PIN/minus, saran kosong untuk password, ekspor/impor/hapus kata, emoji, palet, parser menolak data rusak, undo/redo (emoji UTF-16, tab di teks), geser, clipboard (TTL dan teks dari app lain), migrasi tema.
+- CI: 47 tes Rust lulus, `cargo check --features android` dan clippy lulus; build arm64-v8a + armeabi-v7a sukses.
+- CI job `java`: `javac -Xlint:all` dan 100 pemeriksaan `SelfTest` lulus (diverifikasi ulang di setiap push).
+- `Native.java` dijalankan memanggil `.so` Rust: kebijakan, layout PIN/minus, saran kosong untuk password, ekspor/impor/hapus kata, emoji, palet, parser menolak data rusak, undo/redo (emoji UTF-16, tab di teks), geser, clipboard (TTL dan teks dari app lain), migrasi tema.
 
 ## Belum diverifikasi
 - Tampilan dan sentuhan di perangkat: belum dicoba (View digambar manual; ukuran font, haptic, dan kenyamanan ketik perlu dicek di HP).
-- Belum ada: panel emoji (hanya hook `onEmojiRequested`), dukungan TalkBack/aksesibilitas, tombol salin di UI, label Enter yang mengikuti aksi (Kirim/Cari).
-- Kamus bawaan cuma ±240 kata sebagai contoh; batas saran sudah ada tapi belum diukur dengan kamus ribuan kata asli di HP.
-- Wiring ke IME yang sudah ada (nama `KeyboardView` bentrok dengan file lama).
+- Belum ada: TalkBack/aksesibilitas, kategori dan riwayat emoji, pembersihan clipboard saat layar mati, label aksesibilitas.
+- Kamus bawaan baru ±240 kata sebagai contoh; batas saran sudah ada tapi belum diukur dengan kamus ribuan kata asli di HP.
+- Wiring ke `YinlinIME` dan pengaturan lama (tema, satu tangan) belum dikerjakan.

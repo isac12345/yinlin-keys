@@ -8,10 +8,10 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Perekat antara KeyboardView, Native (Rust), dan InputConnection.
+ * Perekat antara CoreKeyboardView, Native (Rust), dan InputConnection.
  * Dependensi Android dipisah lewat Ui/Host/Env sehingga logikanya bisa dites di JVM.
  */
-public final class KeyboardController implements KeyboardListener {
+public final class CoreKeyboardController implements CoreKeyboardListener {
 
     public interface Ui {
         void setLayout(Native.LayoutSpec spec);
@@ -20,13 +20,15 @@ public final class KeyboardController implements KeyboardListener {
         void setShiftState(int state); // 0 mati, 1 sekali, 2 kunci
         void setSuggestions(List<String> words);
         void setToolsEnabled(boolean enabled);
+        /** Label tombol Enter (mis. "Kirim"); null = lambang bawaan. */
+        void setEnterLabel(String label);
+        /** Mode emoji: strip menampilkan kotak kueri dan hasil pencarian. */
+        void setEmojiMode(boolean on, String query, List<String> results);
     }
 
     public interface Host {
         /** Biasanya InputMethodService.getCurrentInputConnection(). */
         InputConnection inputConnection();
-        /** Dipanggil saat tombol emoji ditekan (panel emoji belum disediakan modul ini). */
-        void onEmojiRequested();
     }
 
     public interface Env {
@@ -37,6 +39,7 @@ public final class KeyboardController implements KeyboardListener {
         void postDelayed(Runnable r, long delayMs);
         void removeCallbacks(Runnable r);
         String readClipboard();
+        void writeClipboard(String text);
         void clearClipboard();
     }
 
@@ -58,12 +61,16 @@ public final class KeyboardController implements KeyboardListener {
     private int selStart, selEnd;
     private final ArrayDeque<Long> expectedSel = new ArrayDeque<>();
     private int clipChecksLeft;
+    private boolean autoClearClipboard; // default mati: salinan biasa tidak boleh hilang sendiri
+    private boolean acceptNextUpdate;   // setelah Pilih semua: update seleksi berikutnya bukan perubahan teks
+    private boolean emojiMode;
+    private final StringBuilder emojiQuery = new StringBuilder();
 
     private final Runnable clipCheck = new Runnable() {
         @Override public void run() { checkClipboard(); }
     };
 
-    public KeyboardController(Ui ui, Host host, Env env) {
+    public CoreKeyboardController(Ui ui, Host host, Env env) {
         this.ui = ui;
         this.host = host;
         this.env = env;
@@ -87,7 +94,12 @@ public final class KeyboardController implements KeyboardListener {
         this.selStart = Math.max(0, initSelStart);
         this.selEnd = Math.max(this.selStart, initSelEnd);
         this.expectedSel.clear();
+        this.acceptNextUpdate = false;
+        this.emojiMode = false;
+        this.emojiQuery.setLength(0);
         Native.resetField();
+        ui.setEmojiMode(false, "", Collections.<String>emptyList());
+        ui.setEnterLabel(enterLabel());
         ui.setPrivate(isPrivate());
         ui.setToolsEnabled(!isPrivate());
         applyAutoCaps();
@@ -96,6 +108,8 @@ public final class KeyboardController implements KeyboardListener {
     }
 
     public void onFinishInput() {
+        emojiMode = false;
+        emojiQuery.setLength(0);
         Native.resetField();
         env.saveLearned(Native.exportLearned());
     }
@@ -107,6 +121,13 @@ public final class KeyboardController implements KeyboardListener {
         if (own) {
             // Buang semua harapan sampai (dan termasuk) yang cocok; sisanya menunggu update berikutnya.
             while (!expectedSel.isEmpty() && expectedSel.pollFirst() != key) { /* lanjut */ }
+        }
+        if (!own && acceptNextUpdate) {
+            acceptNextUpdate = false; // Pilih semua: teks tidak berubah, riwayat tetap
+            expectedSel.clear();
+            selStart = newSelStart;
+            selEnd = newSelEnd;
+            own = true;
         }
         if (!own) {
             // Seleksi berubah di luar IME (ketuk, aplikasi mengubah teks): riwayat tak lagi valid.
@@ -125,6 +146,9 @@ public final class KeyboardController implements KeyboardListener {
 
     public void setTheme(int index) { theme = index; ui.setPalette(Native.palette(index)); }
 
+    /** Hapus otomatis clipboard 30 detik setelah keyboard menyalin (hanya jika isi tidak berubah). Default mati. */
+    public void setAutoClearClipboard(boolean on) { autoClearClipboard = on; }
+
     /** Untuk tombol "Hapus data belajar" di pengaturan. */
     public void forgetLearnedData() {
         Native.forgetLearned();
@@ -136,16 +160,18 @@ public final class KeyboardController implements KeyboardListener {
     private static long pack(int a, int b) { return ((long) a << 32) | (b & 0xFFFFFFFFL); }
 
     private void expectSelection() {
+        acceptNextUpdate = false;
         if (expectedSel.size() >= MAX_PENDING_SEL) expectedSel.pollFirst();
         expectedSel.addLast(pack(selStart, selEnd));
     }
 
-    // ---------- KeyboardListener ----------
+    // ---------- CoreKeyboardListener ----------
 
     @Override
     public void onKey(String action) {
         if (action == null) return;
         InputConnection ic = host.inputConnection();
+        if (emojiMode && handleEmojiKey(action)) return;
         if (action.startsWith("c:")) {
             typeText(ic, action.substring(2), true);
         } else if (action.startsWith("t:")) {
@@ -167,7 +193,7 @@ public final class KeyboardController implements KeyboardListener {
             symbols = false;
             rebuild();
         } else if (action.equals("emoji")) {
-            host.onEmojiRequested();
+            if (!isPrivate()) enterEmojiMode();
         }
     }
 
@@ -175,6 +201,10 @@ public final class KeyboardController implements KeyboardListener {
     public void onSuggestion(String word) {
         InputConnection ic = host.inputConnection();
         if (ic == null || word == null || word.isEmpty()) return;
+        if (emojiMode) {
+            commit(ic, word);
+            return;
+        }
         String current = currentWord(ic);
         ic.beginBatchEdit();
         if (!current.isEmpty()) {
@@ -199,7 +229,7 @@ public final class KeyboardController implements KeyboardListener {
     public void onSpaceSwipe(int steps) {
         InputConnection ic = host.inputConnection();
         if (ic == null) return;
-        int pos = CursorMover.move(ic, selStart, selEnd, steps);
+        int pos = CoreCursorMover.move(ic, selStart, selEnd, steps);
         selStart = pos;
         selEnd = pos;
         expectSelection();
@@ -215,7 +245,88 @@ public final class KeyboardController implements KeyboardListener {
         } else if (tool == TOOL_REDO) {
             applyEdit(ic, Native.redo());
         } else if (tool == TOOL_SELECT_ALL) {
+            acceptNextUpdate = true;
             ic.performContextMenuAction(android.R.id.selectAll);
+        } else if (tool == TOOL_COPY) {
+            copySelection(ic);
+        } else if (tool == TOOL_CUT) {
+            if (copySelection(ic)) backspace(ic);
+        } else if (tool == TOOL_PASTE) {
+            String clip = env.readClipboard();
+            if (clip != null && !clip.isEmpty()) {
+                typeText(ic, clip, false);
+            }
+        }
+    }
+
+    /** Menyalin teks terpilih ke clipboard. False jika tidak ada seleksi. */
+    private boolean copySelection(InputConnection ic) {
+        if (selEnd <= selStart) return false;
+        CharSequence sel = ic.getSelectedText(0);
+        if (sel == null || sel.length() == 0) return false;
+        String text = sel.toString();
+        env.writeClipboard(text);
+        onKeyboardCopied(text);
+        return true;
+    }
+
+    // ---------- emoji ----------
+
+    private void enterEmojiMode() {
+        if (emojiMode) { exitEmojiMode(); return; }
+        emojiMode = true;
+        emojiQuery.setLength(0);
+        updateEmoji();
+    }
+
+    private void exitEmojiMode() {
+        emojiMode = false;
+        emojiQuery.setLength(0);
+        ui.setEmojiMode(false, "", Collections.<String>emptyList());
+        refreshSuggestions();
+    }
+
+    private void updateEmoji() {
+        ui.setEmojiMode(true, emojiQuery.toString(), Native.emoji(emojiQuery.toString(), CoreKeyGeometry.MAX_EMOJI));
+    }
+
+    /** True jika tombol sudah ditangani oleh mode emoji (diarahkan ke kotak kueri). */
+    private boolean handleEmojiKey(String action) {
+        if (action.startsWith("c:")) {
+            String ch = action.substring(2);
+            if (!ch.isEmpty() && (Character.isLetterOrDigit(ch.charAt(0)) || ch.equals("-"))) {
+                if (emojiQuery.length() < 24) emojiQuery.append(ch.toLowerCase());
+                updateEmoji();
+            }
+            return true;
+        }
+        if (action.equals("space")) {
+            if (emojiQuery.length() > 0 && emojiQuery.length() < 24) emojiQuery.append(' ');
+            updateEmoji();
+            return true;
+        }
+        if (action.equals("bksp")) {
+            if (emojiQuery.length() == 0) exitEmojiMode();
+            else { emojiQuery.setLength(emojiQuery.length() - 1); updateEmoji(); }
+            return true;
+        }
+        if (action.equals("enter") || action.equals("emoji")) {
+            exitEmojiMode();
+            return true;
+        }
+        return action.startsWith("t:"); // ".com" dsb. tidak masuk kueri maupun editor
+    }
+
+    private String enterLabel() {
+        if ((imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null;
+        switch (imeOptions & EditorInfo.IME_MASK_ACTION) {
+            case EditorInfo.IME_ACTION_GO: return "Buka";
+            case EditorInfo.IME_ACTION_SEARCH: return "Cari";
+            case EditorInfo.IME_ACTION_SEND: return "Kirim";
+            case EditorInfo.IME_ACTION_NEXT: return "Lanjut";
+            case EditorInfo.IME_ACTION_DONE: return "Selesai";
+            case EditorInfo.IME_ACTION_PREVIOUS: return "Kembali";
+            default: return null;
         }
     }
 
@@ -360,9 +471,9 @@ public final class KeyboardController implements KeyboardListener {
 
     // ---------- clipboard ----------
 
-    /** Panggil saat keyboard sendiri menyalin teks. Hanya hash disimpan; pembersihan setelah 30 detik. */
+    /** Dipanggil saat keyboard menyalin teks. Jika auto-hapus aktif: hanya hash disimpan, dibersihkan setelah 30 detik. */
     public void onKeyboardCopied(String text) {
-        if (text == null) return;
+        if (text == null || !autoClearClipboard) return;
         Native.clipNote(env.nowMs(), text);
         clipChecksLeft = CLIP_MAX_CHECKS;
         env.removeCallbacks(clipCheck);

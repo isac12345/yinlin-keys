@@ -579,3 +579,27 @@ C selesai dan terverifikasi di CI. Berikutnya wiring ke `YinlinIME` (Fase 1), bu
 - Run `48049233099` (Build APK): sukses; `cargo ndk` menyalin `.so` ke `jniLibs`, Gradle release sukses.
 - APK 499 KB berisi `lib/arm64-v8a/libyinlin_core.so` dan `lib/armeabi-v7a/libyinlin_core.so`; 19 simbol `Java_com_yinlin_keys_Native_*` ada di arm64.
 - SHA256 APK uji: `70a8b12ebdc2b8eae2b7755726327d6c7c55abe497318cdf6db8a05c6c68122a`.
+
+## Ronde 6: perbaikan dari uji HP
+
+### Bug yang diperbaiki
+
+- **Redo mati setelah undo.** Aplikasi mengirim update seleksi duplikat setelah undo; controller menganggapnya gerakan dari luar lalu menghapus riwayat. Sekarang update dengan posisi yang sama diabaikan. Tes: `redo survives duplicate update`.
+- **Teks lama tidak bisa dihapus di Termux.** Termux memakai `BaseInputConnection` yang mengosongkan editable setelah commit dan tidak mengisi seleksi awal. Backspace di posisi 0 dulu langsung berhenti. Sekarang tetap mengirim `deleteSurroundingText(1, 0)`; Termux menerjemahkannya jadi KEYCODE_DEL. Tes: `backspace works without initial selection`, `backspace keeps working at zero`.
+- **Caps lock menyala tanpa diminta.** Auto-caps memakai `shiftState = 1`, sehingga satu ketukan shift naik ke 2 (kunci). Sekarang auto-caps punya flag `autoShift` sendiri: ketukan pertama mematikan, ketukan berikutnya baru sekali/kunci. Layout dan ikon memakai `displayShift()`.
+- **Getar dan suara.** Getar memakai `Vibrator` satu kali 4-40 ms (slider "Lama getar"), bukan `performHapticFeedback`. Suara memakai `FX_KEYPRESS_STANDARD`, dengan `ToneGenerator` cadangan bila efek sistem dimatikan; generator dilepas di `onDetachedFromWindow`.
+- Label panel alat menjadi Undo/Redo.
+
+### Verifikasi
+
+- CI `Build Rust core` run `48055386650`: sukses semua job; SelfTest `pass=107 fail=0`.
+- CI `Build APK` run `48055386728`: sukses.
+- APK 500 KB, SHA256 `0f7c3d3627f326810a04608bdc8acf0c8b72512be6747309bf1b9e04290d466a`.
+- Terpasang di HP uji sebagai versionCode 2, versionName 2.0-uji; IME tetap default.
+
+### Ukuran performa di HP uji (720x1600, density 280)
+
+- `dumpsys gfxinfo` saat mengetuk pratinjau: 27 frame, 0 janky, p50 9 ms, p90 14 ms, p99 17 ms.
+- Buka Pengaturan dari proses mati: 897 ms; saat proses hidup: 0 ms.
+- PSS aplikasi + Pengaturan terbuka: sekitar 59,5 MB (bukan khusus keyboard).
+- APK 500 KB: `classes.dex` 41 KB, `libyinlin_core.so` arm64 450 KB + armv7 304 KB.

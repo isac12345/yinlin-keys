@@ -1,0 +1,407 @@
+# Review crate yinlin-core
+
+Tanggal: 2026-12-08
+Sumber: /sdcard/Download/1DMP/General/yinlin.zip (20 KB, 15 file, 1.238 baris)
+Repo tujuan: isac12345/yinlin-keys
+Metode: review statis. Tidak build dan tidak menjalankan cargo test di HP.
+Jumlah tes dihitung: 28. Eksekusi tidak diulang.
+
+## Putusan
+
+Ini prototipe inti yang bagus, bukan hasil yang siap dipasang. Logika input type,
+layout, kamus, dan tema sudah masuk akal dan punya tes. Tetapi ada tiga blocker
+yang membuat crate ini belum bisa dipakai IME:
+
+1. Nama paket JNI tidak cocok dengan aplikasi.
+2. Proyek Yinlin 100 persen Java, sedangkan jembatannya Kotlin.
+3. Profil rilis memakai panic=abort, sehingga satu panic mematikan seluruh IME.
+
+Setelah tiga blocker itu, masih ada bug fungsional dan celah privasi yang harus
+diperbaiki sebelum fitur baru ditambah.
+
+## Yang sudah bagus
+
+- Matriks input type sudah mencakup teks, multiline, password, angka, desimal,
+  telepon, email, URL, tanggal, waktu, dan datetime.
+- Password mematikan saran, belajar kata, dan chip clipboard di lapisan policy.
+- Layout memakai format kabel sederhana dan ada tes bentuk wire.
+- Ada data landscape dan satu tangan (78 persen, rata kiri atau kanan).
+- Kamus mendukung awalan, frekuensi, kata belajar, ekspor, dan impor.
+- Pencarian emoji memakai kata Indonesia dan Inggris.
+- Undo/redo berbasis operasi dan geser spasi sudah dirancang.
+- Tema Terang, Gelap, AMOLED memakai warna rata, tanpa gradasi.
+- 28 tes tersebar di semua modul.
+- Tanpa dependency berat. Profil rilis memakai LTO, opt-level z, dan strip.
+
+## Blocker
+
+### 1. Paket JNI salah
+
+Fakta:
+
+- Aplikasi memakai `com.yinlin.keys` (lihat `YinlinIME.java:1` dan
+  `app/build.gradle`: namespace dan applicationId).
+- Crate memakai `id.yinlin.keys` (`android/Native.kt:1`) dan awalan
+  `Java_id_yinlin_keys_Native_` (`src/jni_bridge.rs:36`, `:41`, `:58`, `:71`,
+  `:83`, `:96`).
+
+Akibat:
+
+- Kalau `Native.kt` disalin apa adanya, pemanggilan pertama gagal dengan
+  `UnsatisfiedLinkError`.
+- Kalau paket Kotlin diubah ke `com.yinlin.keys` tetapi awalan Rust tidak,
+  hasilnya sama.
+
+Perbaikan:
+
+- Ganti paket menjadi `com.yinlin.keys`.
+- Ganti semua awalan JNI menjadi `Java_com_yinlin_keys_Native_`.
+- Jangan mengganti applicationId aplikasi. Itu membuat aplikasi baru dan
+  memutus update dari instalasi lama.
+- Tambah tes instrumentasi yang memanggil `nativePolicy` dan `nativeLayout`
+  di perangkat.
+
+### 2. Proyek Java, jembatan Kotlin
+
+Fakta:
+
+- `build.gradle` hanya memakai plugin `com.android.application`.
+- Tidak ada plugin Kotlin dan tidak ada dependency Kotlin.
+- README proyek menyebut "Pure Java, no libraries".
+- `android/Native.kt` adalah Kotlin dan belum pernah dikompilasi.
+
+Akibat:
+
+- Menyalin `Native.kt` ke modul app tidak akan menghasilkan apa pun. File itu
+  tidak ikut dikompilasi tanpa plugin Kotlin.
+- Menambah Kotlin menambah stdlib, mengubah build, dan menghilangkan klaim
+  "pure Java".
+
+Perbaikan yang disarankan:
+
+- Port 40 baris itu ke Java: `Native.java`, `KeySpec.java`, `LayoutSpec.java`,
+  dan parser layout. Ini menjaga proyek tetap Java dan ukuran tetap kecil.
+- Kalau tetap memilih Kotlin, tambahkan plugin Kotlin, stdlib, dan aturan
+  ProGuard untuk kelas dengan native method di task terpisah.
+
+### 3. panic=abort
+
+Fakta:
+
+- `Cargo.toml:22` memakai `panic = "abort"` di profil rilis.
+
+Akibat:
+
+- Satu panic di Rust mematikan proses aplikasi. Untuk keyboard, ini berarti
+  keyboard hilang di tengah mengetik.
+- `catch_unwind` tidak bisa dipakai. Tidak ada kesempatan mengembalikan nilai
+  error atau jatuh ke jalur Java.
+
+Perbaikan:
+
+- Hapus `panic = "abort"`.
+- Bungkus setiap fungsi JNI dengan `catch_unwind(AssertUnwindSafe(...))`.
+- Kalau panic, kembalikan 0 atau string kosong, jangan biarkan unwind melewati
+  batas FFI.
+- Jalur Kotlin atau Java wajib punya fallback.
+
+## Bug fungsional
+
+### 4. Password angka mendapat layout QWERTY
+
+Fakta:
+
+- `src/input_type.rs:39-45`: kelas angka dengan variasi password (0x10)
+  dipetakan ke `FieldKind::Password`.
+- `src/layout.rs:101-108`: `Password` masuk ke `Alpha`, bukan `Numpad`.
+- Tes hanya memeriksa jenis field, bukan layout.
+
+Akibat:
+
+- Kolom PIN atau password angka menampilkan keyboard huruf penuh.
+
+Perbaikan:
+
+- Tambah `FieldKind::NumberPassword`, atau flag `numeric` di `Policy`.
+- Petakan ke `LayoutKind::Numpad`.
+- Tes: `Engine::layout(0x2 | 0x10)` harus `Numpad`, bukan `Alpha`.
+
+### 5. Angka bertanda tidak punya tombol minus
+
+Fakta:
+
+- Tidak ada penanganan `TYPE_NUMBER_FLAG_SIGNED` (0x1000).
+- Layout Numpad dan Decimal tidak punya tombol minus.
+
+Akibat:
+
+- Kolom suhu, saldo, atau koordinat tidak bisa mengetik angka negatif.
+
+Perbaikan:
+
+- Tambah flag signed di `Policy` atau `FieldKind`.
+- Tambah tombol minus di Numpad dan Decimal saat signed aktif.
+- Tes untuk angka, desimal, dan gabungan keduanya.
+
+### 6. Kata belajar hilang saat proses mati dan tidak bisa dihapus
+
+Fakta:
+
+- `Dictionary` hanya hidup di memori.
+- `export_learned` dan `import_learned` ada (`src/dict.rs:60-78`), tetapi tidak
+  diekspos ke JNI.
+- `forget_learned` juga tidak diekspos.
+- `nativeLearn` hanya menambah kata.
+
+Akibat:
+
+- Klaim "belajar dari ketikan" hanya berlaku sampai proses keyboard dimatikan.
+- Janji privasi "hapus semua kata belajar" belum bisa dilakukan dari UI.
+
+Perbaikan:
+
+- Tambah `nativeExportLearned`, `nativeImportLearned`, `nativeForgetLearned`.
+- Simpan hasil ekspor di SharedPreferences atau file kecil.
+- Muat saat service dibuat, simpan saat service dimatikan atau berkala.
+- Tambah tes ekspor-impor dan tes hapus.
+
+### 7. Clipboard guard hanya berbasis waktu
+
+Fakta:
+
+- `src/privacy.rs:4-30` hanya menyimpan timestamp.
+- Tidak ada identitas isi clipboard.
+- Guard ini juga belum diekspos ke JNI.
+
+Akibat:
+
+- Kalau Kotlin memanggil `should_clear` lalu mengosongkan clipboard, teks yang
+  barusan disalin dari aplikasi lain ikut terhapus.
+- Kalau guard tidak dipanggil, fitur "pembersih clipboard otomatis" tidak
+  berjalan sama sekali.
+
+Perbaikan:
+
+- Simpan fingerprint isi yang disalin keyboard (hash atau teks).
+- Kosongkan hanya kalau isi clipboard sekarang masih sama.
+- Hanya aktif di kolom privat atau saat pengguna mengaktifkannya.
+- Tes: salin A lewat keyboard, salin B dari aplikasi lain, A tidak boleh
+  menghapus B.
+
+### 8. Offset undo/redo memakai karakter, Android memakai UTF-16
+
+Fakta:
+
+- `src/edit.rs:2` menyatakan posisi dihitung dalam karakter.
+- Android `InputConnection` memakai indeks UTF-16.
+- Emoji adalah surrogate pair, jadi satu emoji dihitung satu karakter di Rust
+  tetapi dua unit di Android.
+
+Akibat:
+
+- Undo/redo dan geser spasi bisa memotong atau menggeser teks di sekitar emoji.
+
+Perbaikan:
+
+- Tambah helper Kotlin untuk konversi offset UTF-16 ke karakter dan sebaliknya.
+- Tes dengan teks "a[emoji]b" di beberapa posisi.
+- Alternatif: ubah `Edit` agar memakai satuan UTF-16, tetapi itu lebih rumit di
+  Rust karena string disimpan UTF-8.
+
+### 9. Palette dikirim sebagai desimal u32
+
+Fakta:
+
+- `src/theme.rs:28-50` memakai nilai ARGB u32.
+- `src/jni_bridge.rs:94-99` mengirimnya sebagai desimal, misalnya 4281282541.
+- `android/Native.kt` belum punya parser palette.
+
+Akibat:
+
+- Kalau Kotlin memakai `toInt()`, nilai di atas 2.147.483.647 melempar
+  `NumberFormatException`.
+
+Perbaikan:
+
+- Kirim sebagai hex `#AARRGGBB`, atau
+- Parse dengan `toLong().toInt()` dan tambah tes parser.
+
+### 10. Parser layout tidak tahan input kosong atau rusak
+
+Fakta:
+
+- `android/Native.kt:30-39` langsung mengakses `lines[0]`, `h[1]`, `h[2]`,
+  `h[3]`, dan `f[2]`.
+- `src/jni_bridge.rs:22-24` bisa mengembalikan null kalau `new_string` gagal.
+- `nativeLayout` dideklarasikan sebagai `String` non-null di Kotlin.
+
+Akibat:
+
+- Layout kosong, null, atau format berubah membuat IME crash saat mulai input.
+
+Perbaikan:
+
+- `nativeLayout` harus nullable.
+- `parseLayout` mengembalikan null kalau jumlah baris atau kolom tidak valid.
+- View memakai layout Java lama sebagai fallback.
+- Tambah tes parser: kosong, hanya header, baris tanpa 3 kolom, dan normal.
+
+### 11. Tidak ada fallback saat library gagal dimuat
+
+Fakta:
+
+- `android/Native.kt:6` memanggil `System.loadLibrary` tanpa penanganan.
+- Tidak ada flag `available`.
+
+Akibat:
+
+- File .so hilang, ABI tidak cocok, atau library korup membuat
+  `UnsatisfiedLinkError`. Keyboard tidak bisa dipakai.
+
+Perbaikan:
+
+- Bungkus dengan `runCatching`.
+- Tambah `available: Boolean`.
+- Semua pemanggilan native dicek.
+- Fallback ke `Dict` dan `KeyboardView` Java yang sudah ada.
+- Tes instrumentasi tanpa library untuk memastikan fallback hidup.
+
+### 12. Saran kata akan melambat dengan kamus 1-2 MB
+
+Fakta:
+
+- `src/dict.rs:80-115` mengumpulkan semua kata berawalan ke HashMap, lalu
+  mengurutkan semuanya.
+- Dipanggil setiap perubahan awalan.
+- Kamus sekarang 242 kata. Kamus nyata bisa puluhan ribu kata.
+
+Akibat:
+
+- Awalan pendek seperti "a" bisa mencocokkan ribuan kata dan membuat UI tersendat,
+  apalagi kalau dipanggil di main thread lewat JNI.
+
+Perbaikan:
+
+- Batasi kandidat, misalnya 256 kata pertama, atau pakai heap top-k.
+- Muat kamus di background saat service dibuat, bukan pada panggilan pertama.
+- Benchmark dengan kamus 50 ribu kata.
+
+### 13. Kontras aksen tema Terang di bawah WCAG AA
+
+Fakta:
+
+- Aksen Terang #2F6FED di latar #F2F3F5 menghasilkan kontras 4.10:1.
+- Target teks normal 4.5:1.
+- Tes kontras hanya memeriksa teks terhadap key, key special, dan background.
+  Aksen tidak diuji.
+
+Akibat:
+
+- Teks atau label berwarna aksen di latar terang sulit dibaca.
+
+Perbaikan:
+
+- Gelapkan aksen Terang, misalnya #1F5FE0 (5.02:1).
+- Atau pakai aksen hanya untuk teks besar dan ikon.
+- Tambah tes `contrast(accent, background) >= 4.5`.
+
+### 14. Kolom pencarian belajar query pengguna
+
+Fakta:
+
+- `TYPE_TEXT_VARIATION_FILTER` (0xB0) dipetakan ke `FieldKind::Text`.
+- `Policy.suggestions` dan `Policy.learn` menjadi true.
+- Belum ada opsi belajar opt-in di core.
+
+Akibat:
+
+- Query pencarian pengguna bisa masuk kamus belajar. Ini tidak sesuai dengan
+  janji privasi dan bisa membocorkan kebiasaan pengguna di file preferensi.
+
+Perbaikan:
+
+- Matikan `learn` untuk FILTER.
+- Jadikan belajar kata opt-in secara global, bukan default.
+- Tes policy untuk FILTER, email, URL, dan password.
+
+### 15. Migrasi tema lama tidak aman
+
+Fakta:
+
+- `Prefs.java:8-31` punya 8 tema dan menyimpan indeks 0-7.
+- `Theme::from_index` hanya mengenal 0 Terang, 1 Gelap, 2 AMOLED, sisanya
+  jatuh ke Terang.
+
+Akibat:
+
+- Pengguna lama dengan tema 0 (Yinlin), 1 (Terang), 2 (Gelap), atau 3-7 akan
+  melihat tema berubah setelah update. Tema 3-7 jatuh ke Terang.
+
+Perbaikan:
+
+- Pakai kunci preferensi baru untuk tema baru.
+- Atau buat tabel migrasi eksplisit dari 8 tema lama ke 3 tema baru.
+- Tes migrasi semua nilai 0-7.
+
+### 16. Alignment 16 KB dan ABI belum dijaga
+
+Fakta:
+
+- Tidak ada linker flag khusus di crate.
+- Perintah build hanya arm64-v8a dan armeabi-v7a.
+- Emulator CI biasanya x86_64 dan tidak punya .so.
+- Android 15 dengan halaman 16 KB membutuhkan .so yang selaras.
+
+Akibat:
+
+- Aplikasi bisa gagal memuat library di perangkat Android 15 tertentu.
+- Tes instrumentasi di emulator x86_64 gagal karena tidak ada library.
+
+Perbaikan:
+
+- Pakai NDK r28 atau tambah `-Wl,-z,max-page-size=16384`.
+- Build x86_64 khusus untuk emulator tes.
+- Kalau hanya arm64, pasang `abiFilters` dan fallback untuk perangkat 32-bit.
+- Cek `readelf -l` di CI.
+
+## Temuan kecil
+
+- `src/layout.rs`: tinggi tombol landscape 40dp, di bawah target sentuh 44-48dp.
+- `android/Native.kt`: tidak ada `@Keep` atau aturan ProGuard eksplisit. Default
+  Android biasanya menjaga native method, tetapi tambahkan aturan eksplisit.
+- `src/dict.rs:63-78`: impor kata tidak memvalidasi isi seperti `learn`.
+- `src/emoji.rs`: 38 emoji masih terlalu sedikit untuk klaim "cari emoji".
+- `Cargo.toml`: belum ada `rust-version`; `OnceLock` butuh Rust 1.70+.
+- README: klaim target di bawah 500 KB belum realistis dengan .so 473 KB
+  (x86_64) ditambah kamus 1-2 MB. Ukuran APK lama 161 KB akan naik.
+- README belum menyebut lisensi dan asal data words.tsv dan emoji.tsv.
+- Tidak ada workflow CI untuk cargo test, clippy, cross-compile, dan cek 16 KB.
+- Belum ada tes JNI sama sekali. 28 tes hanya host.
+
+## Urutan perbaikan yang disarankan
+
+1. Blocker 1-3: paket, Java/Kotlin, panic.
+2. Bug 4-11: layout angka, persistensi, clipboard, offset, palette, parser,
+   fallback.
+3. Bug 12-16: performa kamus, kontras, privasi filter, migrasi tema, 16 KB.
+4. Baru setelah itu pilih fitur berikutnya.
+
+## Jawaban untuk pilihan A-D
+
+- D sudah selesai: ini hasil review-nya.
+- Jangan pilih B atau C dulu. B akan membangun view di atas jembatan yang masih
+  salah paket dan belum punya fallback. C akan memperbesar kamus di atas
+  algoritma saran yang belum dibatasi.
+- Setelah blocker dan bug di atas beres, pilih A: ekspos undo/redo, geser spasi,
+  dan clipboard. Itu melengkapi cerita privasi dan editing, dan permukaannya
+  kecil.
+- B dikerjakan setelah A, sebagai tugas terpisah bersama agent APK.
+- C dikerjakan terakhir, setelah lisensi data jelas dan performa saran terukur.
+
+## Yang tidak diverifikasi
+
+- Tidak ada build Android, tidak ada cargo test ulang, tidak ada emulator.
+- Kode Kotlin belum dikompilasi.
+- Ukuran .so arm64 belum diukur.
+- Klaim 28 tes lulus diterima dari penulis crate; jumlah tesnya cocok, tetapi
+  eksekusinya tidak saya ulangi karena aturan no-build di HP.

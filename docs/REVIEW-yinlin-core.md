@@ -513,3 +513,38 @@ Crate sudah masuk repo di `rust/yinlin-core/`.
 C selesai. Berikutnya B: tulis view keyboard di Java memakai layout Rust, lalu
 sambungkan ke `YinlinIME`. A tidak perlu karena crate sudah masuk repo. D sudah
 selesai dengan review ini.
+
+## Ronde 4 - tahap B (view keyboard)
+
+Tanggal: 2026-12-08
+
+### Yang diperiksa
+
+- `Native.java` di zip identik dengan repo (md5 `a76a301a1ed58eb43a0d136ab7dfd1ad`), jadi salinan tahap B tidak menimpa perubahan repo.
+- Crate di zip berisi 45 tes; repo punya satu tes tambahan `legacy_eight_backgrounds`, total 46.
+- Enam file Java baru, `run-selftest.sh`, dan `SelfTest.java` disalin ke `rust/yinlin-core/android/`.
+
+### Yang diperbaiki
+
+- `run-selftest.sh` tidak bisa jalan sendiri: ia mewajibkan `STUB_DIR` berisi `android.graphics.Color`, tetapi stub itu tidak ada di zip. Ditambahkan `android/test/stub/android/graphics/Color.java` dan script mengompilasinya sendiri.
+- `javac -Xlint:all` masih memberi satu peringatan `rawtypes` di `SelfTest.java` (`new Class[]`). Diperbaiki menjadi `new Class<?>[]`.
+- Job `java` ditambahkan ke `.github/workflows/rust-core.yml`: build `.so` host, siapkan `android.jar` API 33, kompilasi `-Xlint:all`, jalankan SelfTest.
+
+### Hasil CI
+
+- Run `48043899495` (commit `a73dd04`): job test, java, android arm64-v8a, dan android armeabi-v7a semuanya sukses.
+- Log SelfTest: `pass=58 fail=0`.
+- Sebelum perbaikan `rawtypes`, `javac` memberi 1 peringatan; run berikutnya memastikan 0 peringatan.
+
+### Temuan untuk wiring
+
+- `KeyboardView` baru bentrok nama dengan `app/src/main/java/com/yinlin/keys/KeyboardView.java` lama (956 baris). `YinlinIME` lama mengimplementasikan `KeyboardView.Listener`, dan `SettingsActivity` memakai `new KeyboardView(this, P)`. Jangan salin buta; ganti nama view baru atau rewrite service lebih dulu.
+- IME harus memakai `onStartInputView`; `KeyboardController.onStartInput` sudah menangani `EditorInfo`.
+- Belum ada panel emoji, TalkBack, tombol salin, dan label Enter dinamis.
+- Pembersih clipboard belum pernah aktif karena UI belum punya tombol salin; fitur ini tidur sampai tombol itu ada.
+- Insets/navigation bar dan mode fullscreen landscape belum diatur view baru; wajib dicek di HP.
+- `.so` belum masuk APK: `app/build.gradle` belum punya `jniLibs` atau langkah cargo-ndk di `build.yml`.
+
+### Putusan
+
+C selesai dan terverifikasi di CI. Berikutnya wiring ke `YinlinIME` (Fase 1), bukan A/B dulu.

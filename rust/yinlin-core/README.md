@@ -94,10 +94,10 @@ Stub `android.graphics.Color` disertakan di `android/test/stub/`, jadi script ti
 
 ## Sudah diverifikasi
 - CI: 46 tes Rust lulus, `cargo check --features android` dan clippy lulus; build arm64-v8a + armeabi-v7a sukses.
+- CI job `java`: `javac -Xlint:all` tanpa peringatan dan `SelfTest` 58 pemeriksaan lulus.
 - `Native.java` dikompilasi dengan javac (stub `android.graphics.Color`) dan dijalankan memanggil `.so` Rust: kebijakan, layout PIN/minus, saran kosong untuk password, ekspor/impor/hapus kata, emoji, palet, parser menolak data rusak, undo/redo (emoji UTF-16, tab di teks), geser, clipboard (TTL dan teks dari app lain), migrasi tema.
 
 ## Belum diverifikasi
-- Kompilasi Java terhadap `android.jar` API 33 (`javac -Xlint:all`) dan 58 pemeriksaan `SelfTest` baru diverifikasi di mesin Claude; CI job `java` mengecek ulang di setiap push.
 - Tampilan dan sentuhan di perangkat: belum dicoba (View digambar manual; ukuran font, haptic, dan kenyamanan ketik perlu dicek di HP).
 - Belum ada: panel emoji (hanya hook `onEmojiRequested`), dukungan TalkBack/aksesibilitas, tombol salin di UI, label Enter yang mengikuti aksi (Kirim/Cari).
 - Kamus bawaan cuma ±240 kata sebagai contoh; batas saran sudah ada tapi belum diukur dengan kamus ribuan kata asli di HP.

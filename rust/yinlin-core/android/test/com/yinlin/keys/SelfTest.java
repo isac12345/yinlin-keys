@@ -19,7 +19,7 @@ public class SelfTest {
         int lastAction = -1;
         void note() { updates.add(new int[] {s, e}); }
         InputConnection ic = (InputConnection) Proxy.newProxyInstance(
-            InputConnection.class.getClassLoader(), new Class[] {InputConnection.class},
+            InputConnection.class.getClassLoader(), new Class<?>[] {InputConnection.class},
             (proxy, m, a) -> {
                 switch (m.getName()) {
                     case "beginBatchEdit": case "endBatchEdit": return true;

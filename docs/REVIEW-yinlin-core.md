@@ -465,6 +465,8 @@ Crate sudah masuk repo di `rust/yinlin-core/`.
 - arm64-v8a: 446.688 byte (436 KiB).
 - armeabi-v7a: 301.336 byte (294 KiB).
 - Semua segmen LOAD arm64 selaras 0x4000, jadi siap untuk halaman 16 KB.
+- 19 simbol `Java_com_yinlin_keys_Native_*` ditemukan di `.so` arm64, cocok
+  dengan 19 deklarasi native di `Native.java`.
 - Artifact `.so` disimpan 14 hari oleh GitHub Actions.
 
 ### Yang diverifikasi

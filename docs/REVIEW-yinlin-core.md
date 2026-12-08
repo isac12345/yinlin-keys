@@ -548,3 +548,34 @@ Tanggal: 2026-12-08
 ### Putusan
 
 C selesai dan terverifikasi di CI. Berikutnya wiring ke `YinlinIME` (Fase 1), bukan A/B dulu.
+
+## Ronde 5: wiring ke app
+
+### Yang dikerjakan
+
+- `YinlinIME` sekarang tipis: membuat `CoreKeyboardView` + `CoreKeyboardController` di `onCreateInputView`, meneruskan `onStartInputView`, `onFinishInput`, `onUpdateSelection`, `onConfigurationChanged`, dan `onDestroy`. `onEvaluateFullscreenMode` selalu false.
+- `SettingsActivity` memakai mesin yang sama untuk pratinjau: `BaseInputConnection` dengan `getEditable()` diarahkan ke `EditText`, plus override `performContextMenuAction` untuk Pilih semua. Pengaturan langsung berlaku tanpa membuat view kedua.
+- Pengaturan yang tidak lagi dipakai mesin baru dihapus supaya tidak menyesatkan: latar foto, ukuran keyboard, tempel otomatis, transparansi/lengkung/jarak tombol, jarak bawah, waktu tahan, kekuatan getar, baris angka, popup tombol, petunjuk tahan, huruf tebal.
+- Pengaturan yang tersisa: tema (Terang/Gelap/AMOLED), saran kata, getar, suara klik, satu tangan kiri/kanan, hapus kata belajar, reset.
+- Migrasi tema memakai penanda `theme_v2`: indeks lama 0-7 dipetakan sekali lewat `Native.migrateTheme`, jadi tema lama tidak salah dibaca sebagai indeks baru.
+- `app/proguard-rules.pro` menjaga kelas `Native` agar nama method JNI tidak diobfuscate.
+- `.github/workflows/build.yml` membangun `.so` arm64-v8a + armeabi-v7a sebelum Gradle, lalu APK release memuat `jniLibs`.
+- `versionCode` naik ke 2, `versionName` 2.0-uji.
+
+### Verifikasi lokal
+
+- Semua Java app dikompilasi dengan `javac` terhadap `android.jar` API 33 asli (tanpa error).
+- Modul Java + `SelfTest` dikompilasi dengan `-Xlint:all` (hanya peringatan `this-escape` dari javac 21 lokal; CI memakai Java 17).
+- `build.yml` lolos parse YAML.
+
+### Catatan
+
+- Pratinjau pengaturan memakai `BaseInputConnection`; Pilih semua butuh override karena implementasi dasar mengembalikan false.
+- Keyboard lama (`KeyboardView.java`) tetap disimpan tetapi tidak dipakai, menunggu fitur yang belum pindah: latar foto, riwayat clipboard, long-press simbol, popup tombol.
+
+### Hasil CI wiring (commit 7e733bd)
+
+- Run `48049233154` (Build Rust core): semua job sukses; SelfTest `pass=100 fail=0`.
+- Run `48049233099` (Build APK): sukses; `cargo ndk` menyalin `.so` ke `jniLibs`, Gradle release sukses.
+- APK 499 KB berisi `lib/arm64-v8a/libyinlin_core.so` dan `lib/armeabi-v7a/libyinlin_core.so`; 19 simbol `Java_com_yinlin_keys_Native_*` ada di arm64.
+- SHA256 APK uji: `70a8b12ebdc2b8eae2b7755726327d6c7c55abe497318cdf6db8a05c6c68122a`.

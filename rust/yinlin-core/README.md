@@ -87,9 +87,10 @@ Tes logika di JVM: `ANDROID_JAR=... android/run-selftest.sh` (100 pemeriksaan: k
 - CI: 47 tes Rust lulus, `cargo check --features android` dan clippy lulus; build arm64-v8a + armeabi-v7a sukses.
 - CI job `java`: `javac -Xlint:all` dan 100 pemeriksaan `SelfTest` lulus (diverifikasi ulang di setiap push).
 - `Native.java` dijalankan memanggil `.so` Rust: kebijakan, layout PIN/minus, saran kosong untuk password, ekspor/impor/hapus kata, emoji, palet, parser menolak data rusak, undo/redo (emoji UTF-16, tab di teks), geser, clipboard (TTL dan teks dari app lain), migrasi tema.
+- Wiring app: `YinlinIME` memakai `CoreKeyboardView` + `CoreKeyboardController`; pratinjau di `SettingsActivity` memakai controller yang sama dengan `EditText` sebagai editor; `.so` dibangun di CI `build.yml`.
 
 ## Belum diverifikasi
 - Tampilan dan sentuhan di perangkat: belum dicoba (View digambar manual; ukuran font, haptic, dan kenyamanan ketik perlu dicek di HP).
 - Belum ada: TalkBack/aksesibilitas, kategori dan riwayat emoji, pembersihan clipboard saat layar mati, label aksesibilitas.
 - Kamus bawaan baru ±240 kata sebagai contoh; batas saran sudah ada tapi belum diukur dengan kamus ribuan kata asli di HP.
-- Wiring ke `YinlinIME` dan pengaturan lama (tema, satu tangan) belum dikerjakan.
+- Fitur versi lama yang belum pindah: latar gambar, 8 tema (sekarang 3), pengaturan ukuran/jarak/lengkung tombol, baris angka, popup tombol, long-press simbol, riwayat clipboard 20 item, dan tips TalkBack. Pengaturan yang tidak dipakai sudah dihapus agar tidak menyesatkan.

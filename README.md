@@ -2,14 +2,11 @@
 
 # Yinlin Keys
 
-Super light keyboard for Android. Pure Java, no libraries.
-
-<img src="docs/app.jpg" width="240" alt="Keyboard">
-<img src="docs/settings.jpg" width="240" alt="Settings">
+Super light keyboard for Android. Java UI, Rust core, no libraries.
 
 **[Download APK](../../releases/latest)**
 
-Android 5+ - 161 KB - no ads - no internet
+Android 5+ - no ads - no internet
 
 </div>
 
@@ -17,10 +14,11 @@ Android 5+ - 161 KB - no ads - no internet
 
 | | |
 |---|---|
-| **Suggest** | Word suggestions from a built-in dictionary, works offline. |
-| **Undo** | The Batal button deletes the last word, press again for the one before. |
-| **Clipboard** | Copied text shows up in the suggestion bar, tap to paste. |
-| **Themes** | 8 color themes, custom background photo, vibration and click sound. |
+| **Suggest** | Offline Indonesian + English word suggestions. New words are learned on the device. |
+| **Tools** | Undo, redo, select all, copy, cut and paste in one panel. |
+| **Emoji** | Offline search in Indonesian and English. |
+| **Themes** | Light, Dark, AMOLED, with vibration and click sound. |
+| **Privacy** | Password and PIN fields get no suggestions, no undo, no tools and no emoji. |
 
 ## Install
 
@@ -31,13 +29,15 @@ Android 5+ - 161 KB - no ads - no internet
 ## Privacy
 
 - No internet permission, so nothing typed here can leave the device.
-- Suggestions come from a built-in dictionary of about 250 words. Nothing you type is stored or learned.
-- The last 20 copied items are kept in memory while the keyboard runs, so you can paste them from the
-  suggestion bar. They are never written to disk and they are gone when the keyboard process ends.
-- There is no clear button for that clipboard history. To remove it, switch to another keyboard or
-  restart the app.
+- Suggestions come from a built-in dictionary plus words learned on the device. Learned words are stored
+  in local app settings and can be removed with "Hapus kata yang dipelajari" in Settings.
+- Clipboard is handled by Android. The keyboard reads it only when you press Tempel, and does not keep
+  its own clipboard history.
+- No text, password or PIN field data is stored.
 
 ## Limitations
 
-- One language, Indonesian layout. No swipe typing and no autocorrect yet.
+- Indonesian layout. No swipe typing and no autocorrect yet.
+- Three themes. Background photos, key size/gap controls and long-press symbols from version 1 are not
+  in this rewrite yet.
 - Not tested on every device.

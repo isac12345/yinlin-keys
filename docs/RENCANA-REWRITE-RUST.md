@@ -2,7 +2,7 @@
 
 Tanggal: 2026-12-08
 Repo: isac12345/yinlin-keys
-Status: rencana. Belum ada perubahan kode dan belum ada build.
+Status: tahap A (undo/redo, geser spasi, clipboard) dan tahap B (view keyboard) selesai. YinlinIME dan pratinjau pengaturan sudah memakai mesin baru; build APK lewat CI menyertakan .so Rust. Uji di HP menyusul.
 
 ## 1. Ringkasan keputusan
 

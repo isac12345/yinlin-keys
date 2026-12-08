@@ -1,23 +1,19 @@
 package com.yinlin.keys;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Matrix;
 import android.graphics.drawable.GradientDrawable;
-import android.media.ExifInterface;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -25,18 +21,12 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-
 public class SettingsActivity extends Activity {
 
-    private static final int REQ_BG = 11;
     private static final int BG = 0xFF120B22, CARD = 0xFF1E1535, TXT = 0xFFF4ECFF, SUB = 0xFFB9A9D6, ACC = 0xFFB061FF;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -52,9 +42,9 @@ public class SettingsActivity extends Activity {
     }
 
     private Prefs P;
-    private KeyboardView kv;
+    private CoreKeyboardView kv;
+    private CoreKeyboardController ctl;
     private EditText et;
-    private Chips bgChips;
     private float dens;
 
     @Override
@@ -68,7 +58,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (kv != null) kv.reload();
+        reloadPreview();
     }
 
     private int dp(int v) {
@@ -139,30 +129,6 @@ public class SettingsActivity extends Activity {
         return ch;
     }
 
-    private void slider(LinearLayout p, final String label, final int min, int max, int val, final String unit, final Cb cb) {
-        final TextView t = txt(label + ": " + val + unit, 14, TXT);
-        p.addView(t, lp(12));
-        SeekBar s = new SeekBar(this);
-        s.setMax(max - min);
-        s.setProgress(val - min);
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int pr, boolean user) {
-                t.setText(label + ": " + (pr + min) + unit);
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-                cb.on(sb.getProgress() + min);
-            }
-        });
-        p.addView(s, new LinearLayout.LayoutParams(MATCH, WRAP));
-    }
-
     private void sw(LinearLayout p, String label, boolean on, final Cb cb) {
         Switch s = new Switch(this);
         s.setText(label);
@@ -181,12 +147,22 @@ public class SettingsActivity extends Activity {
 
     private void setI(String k, int v) {
         P.sp.edit().putInt(k, v).apply();
-        kv.reload();
+        reloadPreview();
     }
 
     private void setB(String k, boolean v) {
         P.sp.edit().putBoolean(k, v).apply();
-        kv.reload();
+        reloadPreview();
+    }
+
+    private void reloadPreview() {
+        if (ctl == null || kv == null) return;
+        ctl.setTheme(P.theme());
+        ctl.setOneHand(P.one());
+        ctl.setSuggestionsEnabled(P.sug());
+        kv.setHapticEnabled(P.haptic());
+        kv.setSoundEnabled(P.sound());
+        kv.invalidate();
     }
 
     private Button btn(String s, View.OnClickListener l) {
@@ -265,112 +241,31 @@ public class SettingsActivity extends Activity {
         et.setBackground(eg);
         root.addView(et, lp(8));
 
-        kv = new KeyboardView(this, P);
-        kv.setSuggestions(new String[]{"saya", "yang", "dan"});
-        kv.setListener(new KeyboardView.Listener() {
-            @Override
-            public void onText(String s) {
-                ins(s);
+        kv = new CoreKeyboardView(this);
+        final BaseInputConnection conn = new BaseInputConnection(et, true) {
+            @Override public Editable getEditable() { return et.getText(); }
+            @Override public boolean performContextMenuAction(int id) {
+                if (id == android.R.id.selectAll) { et.selectAll(); return true; }
+                return false;
             }
-
-            @Override
-            public void onDelete() {
-                int a = Math.max(0, et.getSelectionStart()), b = Math.max(0, et.getSelectionEnd());
-                int lo = Math.min(a, b), hi = Math.max(a, b);
-                if (hi > lo) {
-                    et.getText().delete(lo, hi);
-                    et.setSelection(lo);
-                } else if (lo > 0) {
-                    et.getText().delete(lo - 1, lo);
-                    et.setSelection(lo - 1);
-                }
-            }
-
-            @Override
-            public void onEnter() {
-                ins("\n");
-            }
-
-            @Override
-            public void onCursor(int d) {
-                int p = Math.max(0, Math.min(et.length(), et.getSelectionEnd() + d));
-                et.setSelection(p);
-            }
-
-            @Override
-            public void onToolbar(int i) {
-                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                if (cm == null) return;
-                if (i == 1) {
-                    ClipData d = cm.getPrimaryClip();
-                    if (d != null && d.getItemCount() > 0) {
-                        CharSequence t = d.getItemAt(0).coerceToText(SettingsActivity.this);
-                        if (t != null && t.length() > 0) ins(t.toString());
-                        else toast("Clipboard kosong");
-                    } else {
-                        toast("Clipboard kosong");
-                    }
-                } else if (i == 2) {
-                    String t = et.getText().toString();
-                    if (t.isEmpty()) {
-                        toast("Tidak ada teks");
-                    } else {
-                        cm.setPrimaryClip(ClipData.newPlainText("Yinlin Keys", t));
-                        toast("Teks disalin");
-                    }
-                } else if (i == 3) {
-                    et.setText("");
-                }
-            }
-
-            @Override
-            public void onSuggestion(String s) {
-                if (s.length() > 0 && s.charAt(0) == KeyboardView.CLIP) ins(s.substring(1));
-                else ins(s + " ");
-            }
-        });
+        };
+        ctl = new CoreKeyboardController(kv, new CoreKeyboardController.Host() {
+            @Override public InputConnection inputConnection() { return conn; }
+        }, new CoreAndroidEnv(this));
+        kv.setListener(ctl);
+        EditorInfo info = new EditorInfo();
+        info.inputType = et.getInputType();
+        info.imeOptions = et.getImeOptions();
+        ctl.onStartInput(info, false);
         root.addView(kv, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        // latar
-        head(root, "Latar gambar");
-        bgChips = chips(root, new String[]{"Yinlin aksi", "Yinlin potret", "Foto galeri", "Polos"}, P.bg(), 2, new Cb() {
-            @Override
-            public void on(int v) {
-                if (v == 2 && !new File(getFilesDir(), "bg.jpg").exists()) {
-                    pickPhoto();
-                    return;
-                }
-                setI("bg", v);
-            }
-        });
-        root.addView(btn("Pilih foto dari galeri", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pickPhoto();
-            }
-        }), lp(10));
-        slider(root, "Gelapkan latar", 0, 80, P.dim(), "%", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("dim", v);
-            }
-        });
 
         // tema
         head(root, "Tema warna");
         chips(root, Prefs.THEME_NAMES, P.theme(), 4, new Cb() {
             @Override
             public void on(int v) {
-                setI("theme", v);
-            }
-        });
-
-        // ukuran
-        head(root, "Ukuran keyboard");
-        chips(root, new String[]{"Kecil", "Sedang", "Besar"}, P.size(), 3, new Cb() {
-            @Override
-            public void on(int v) {
-                setI("size", v);
+                P.setTheme(v);
+                reloadPreview();
             }
         });
 
@@ -380,12 +275,6 @@ public class SettingsActivity extends Activity {
             @Override
             public void on(int v) {
                 setB("sug", v == 1);
-            }
-        });
-        sw(root, "Tempel otomatis dari clipboard", P.paste(), new Cb() {
-            @Override
-            public void on(int v) {
-                setB("paste", v == 1);
             }
         });
         sw(root, "Getar", P.haptic(), new Cb() {
@@ -401,199 +290,31 @@ public class SettingsActivity extends Activity {
             }
         });
 
-        // lanjutan
-        final LinearLayout adv = new LinearLayout(this);
-        adv.setOrientation(LinearLayout.VERTICAL);
-        adv.setVisibility(View.GONE);
-        final TextView advH = txt("▸ Pengaturan lanjutan", 15, TXT);
-        advH.setPadding(0, dp(14), 0, dp(14));
-        advH.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                boolean show = adv.getVisibility() != View.VISIBLE;
-                adv.setVisibility(show ? View.VISIBLE : View.GONE);
-                advH.setText(show ? "▾ Pengaturan lanjutan" : "▸ Pengaturan lanjutan");
-            }
-        });
-        root.addView(advH, lp(20));
-        root.addView(adv, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        slider(adv, "Transparansi tombol", 30, 100, P.keyOpacity(), "%", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("ko", v);
-            }
-        });
-        slider(adv, "Lengkung tombol", 0, 26, P.radius(), "dp", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("rad", v);
-            }
-        });
-        slider(adv, "Jarak antar tombol", 0, 10, P.gap(), "dp", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("gap", v);
-            }
-        });
-        slider(adv, "Jarak bawah keyboard", 0, 40, P.bottom(), "dp", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("bot", v);
-            }
-        });
-        slider(adv, "Waktu tahan tombol", 200, 700, P.longMs(), " ms", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("lp", v);
-            }
-        });
-        slider(adv, "Kekuatan getar", 4, 40, P.vibMs(), " ms", new Cb() {
-            @Override
-            public void on(int v) {
-                setI("vi", v);
-            }
-        });
-        adv.addView(txt("Mode satu tangan", 14, TXT), lp(14));
-        chips(adv, new String[]{"Mati", "Kiri", "Kanan"}, P.one(), 3, new Cb() {
+        // satu tangan
+        head(root, "Mode satu tangan");
+        chips(root, new String[]{"Mati", "Kiri", "Kanan"}, P.one(), 3, new Cb() {
             @Override
             public void on(int v) {
                 setI("one", v);
             }
         });
-        sw(adv, "Baris angka", P.nums(), new Cb() {
-            @Override
-            public void on(int v) {
-                setB("nums", v == 1);
-            }
-        });
-        sw(adv, "Huruf kapital otomatis", P.cap(), new Cb() {
-            @Override
-            public void on(int v) {
-                setB("cap", v == 1);
-            }
-        });
-        sw(adv, "Pratinjau tombol saat ditekan", P.popup(), new Cb() {
-            @Override
-            public void on(int v) {
-                setB("popup", v == 1);
-            }
-        });
-        sw(adv, "Petunjuk karakter tahan", P.hint(), new Cb() {
-            @Override
-            public void on(int v) {
-                setB("hint", v == 1);
-            }
-        });
-        sw(adv, "Huruf tebal", P.bold(), new Cb() {
-            @Override
-            public void on(int v) {
-                setB("bold", v == 1);
-            }
-        });
 
+        root.addView(btn("Hapus kata yang dipelajari", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (ctl != null) ctl.forgetLearnedData();
+                toast("Kata yang dipelajari sudah dihapus");
+            }
+        }), lp(10));
         root.addView(btn("Reset semua pengaturan", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (ctl != null) ctl.forgetLearnedData();
                 P.sp.edit().clear().apply();
                 recreate();
             }
         }), lp(20));
-        TextView note = txt("Tips: tahan tombol baris atas untuk angka, tahan koma atau titik untuk tanda baca, geser di spasi untuk memindah kursor, ketuk shift dua kali untuk caps lock.", 12, SUB);
+        TextView note = txt("Tips: ketuk shift dua kali untuk caps lock, geser di spasi untuk memindah kursor, tombol ... membuka alat teks, tombol emoji ada di baris bawah.", 12, SUB);
         root.addView(note, lp(14));
-    }
-
-    private void ins(String s) {
-        int a = Math.max(0, et.getSelectionStart()), b = Math.max(0, et.getSelectionEnd());
-        int lo = Math.min(a, b), hi = Math.max(a, b);
-        et.getText().replace(lo, hi, s);
-        et.setSelection(lo + s.length());
-    }
-
-    private void pickPhoto() {
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-        i.setType("image/*");
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(i, REQ_BG);
-        } catch (Throwable e) {
-            toast("Tidak ada aplikasi galeri");
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
-        super.onActivityResult(req, res, data);
-        if (req != REQ_BG || res != RESULT_OK || data == null || data.getData() == null) return;
-        final Uri u = data.getData();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                final boolean ok = saveBg(u);
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (ok) {
-                            P.sp.edit().putInt("bg", 2).apply();
-                            select(bgChips, 2);
-                            kv.reload();
-                            toast("Latar dari galeri dipasang");
-                        } else {
-                            toast("Gagal memuat foto");
-                        }
-                    }
-                });
-            }
-        }).start();
-    }
-
-    private boolean saveBg(Uri u) {
-        try {
-            BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inJustDecodeBounds = true;
-            InputStream in = getContentResolver().openInputStream(u);
-            if (in == null) return false;
-            BitmapFactory.decodeStream(in, null, o);
-            in.close();
-            int s = 1;
-            while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= 1280) s *= 2;
-            o.inJustDecodeBounds = false;
-            o.inSampleSize = s;
-            o.inPreferredConfig = Bitmap.Config.RGB_565;
-            in = getContentResolver().openInputStream(u);
-            if (in == null) return false;
-            Bitmap b = BitmapFactory.decodeStream(in, null, o);
-            in.close();
-            if (b == null) return false;
-            int rot = 0;
-            if (Build.VERSION.SDK_INT >= 24) {
-                try {
-                    in = getContentResolver().openInputStream(u);
-                    if (in != null) {
-                        ExifInterface ex = new ExifInterface(in);
-                        int or = ex.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-                        in.close();
-                        rot = or == ExifInterface.ORIENTATION_ROTATE_90 ? 90
-                                : or == ExifInterface.ORIENTATION_ROTATE_180 ? 180
-                                : or == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            if (rot != 0) {
-                Matrix m = new Matrix();
-                m.postRotate(rot);
-                Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
-                b.recycle();
-                b = r;
-            }
-            FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "bg.jpg"));
-            b.compress(Bitmap.CompressFormat.JPEG, 88, out);
-            out.close();
-            b.recycle();
-            return true;
-        } catch (Throwable t) {
-            return false;
-        }
     }
 }

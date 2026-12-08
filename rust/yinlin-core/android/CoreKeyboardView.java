@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.AttributeSet;
@@ -31,6 +32,9 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private int[] palette = Native.palette(0);
     private boolean privateMode;
     private boolean toolsEnabled = true;
+    private boolean hapticEnabled = true;
+    private boolean soundEnabled = true;
+    private AudioManager audio;
     private boolean toolsOpen;
     private int shiftState;
     private String enterLabel;
@@ -69,9 +73,14 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         setHapticFeedbackEnabled(true);
+        audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
     }
 
     public void setListener(CoreKeyboardListener l) { listener = l; }
+
+    public void setHapticEnabled(boolean on) { hapticEnabled = on; }
+
+    public void setSoundEnabled(boolean on) { soundEnabled = on; }
 
     // ---------- CoreKeyboardController.Ui ----------
 
@@ -355,7 +364,15 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         return true;
     }
 
-    private void haptic() { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); }
+    private void haptic() {
+        if (hapticEnabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        if (soundEnabled && audio != null) {
+            try {
+                audio.playSoundEffect(AudioManager.FX_KEY_CLICK, 0.6f);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
 
     private void down(int id, float x, float y) {
         Press p = new Press();

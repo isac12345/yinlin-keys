@@ -64,6 +64,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
     private boolean autoClearClipboard; // default mati: salinan biasa tidak boleh hilang sendiri
     private boolean acceptNextUpdate;   // setelah Pilih semua: update seleksi berikutnya bukan perubahan teks
     private boolean emojiMode;
+    private boolean suggestionsEnabled = true;
     private final StringBuilder emojiQuery = new StringBuilder();
 
     private final Runnable clipCheck = new Runnable() {
@@ -116,6 +117,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
 
     /** Dari InputMethodService.onUpdateSelection. */
     public void onUpdateSelection(int newSelStart, int newSelEnd) {
+        if (newSelStart < 0 || newSelEnd < 0) return; // Android memakai -1 saat seleksi tidak diketahui
         long key = pack(newSelStart, newSelEnd);
         boolean own = expectedSel.contains(key);
         if (own) {
@@ -148,6 +150,12 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
 
     /** Hapus otomatis clipboard 30 detik setelah keyboard menyalin (hanya jika isi tidak berubah). Default mati. */
     public void setAutoClearClipboard(boolean on) { autoClearClipboard = on; }
+
+    /** Tombol "Saran kata" di pengaturan. */
+    public void setSuggestionsEnabled(boolean on) {
+        suggestionsEnabled = on;
+        refreshSuggestions();
+    }
 
     /** Untuk tombol "Hapus data belajar" di pengaturan. */
     public void forgetLearnedData() {
@@ -453,7 +461,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
 
     private void refreshSuggestions() {
         InputConnection ic = host.inputConnection();
-        if (ic == null || (policy & Native.P_SUGGEST) == 0) {
+        if (ic == null || !suggestionsEnabled || (policy & Native.P_SUGGEST) == 0) {
             ui.setSuggestions(Collections.<String>emptyList());
             return;
         }

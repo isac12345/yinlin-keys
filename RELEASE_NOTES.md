@@ -1,27 +1,27 @@
 Yinlin Keys 2.0
 
-Mesin baru: tampilan Java, inti Rust.
+New engine: Java UI, Rust core.
 
-- Saran kata Indonesia + Inggris, kata baru dipelajari di perangkat.
-- Panel alat: Undo, Redo, Semua, Salin, Potong, Tempel.
-- Shift otomatis di awal kalimat; satu ketukan mematikannya, ketukan berikutnya mengunci.
-- Emoji dengan pencarian Indonesia/Inggris, tanpa internet.
-- Tema Terang, Gelap, AMOLED, dan Yinlin: latar fan art Yinlin bernuansa ungu gelap.
-- Getar memakai efek klik bawaan Android; suara klik bisa dimatikan.
-- Mode satu tangan kiri/kanan.
-- Kolom password/PIN: tanpa saran, tanpa undo, tanpa alat, tanpa emoji.
-- Label tombol Enter menyesuaikan aplikasi (Cari, Kirim, Buka, Selesai).
-- Geser di spasi untuk memindah kursor per huruf; emoji tidak terbelah.
-- Kolom alamat/pencarian browser tetap punya tombol spasi.
+- Offline Indonesian + English word suggestions. New words are learned on the device.
+- Tool panel: Undo, Redo, Select all, Copy, Cut, Paste.
+- Auto-shift at the start of a sentence; one tap turns it off, the next tap locks it.
+- Emoji search in Indonesian and English, offline.
+- Light, Dark, AMOLED and Yinlin themes. The Yinlin theme has a dark violet Yinlin fan-art wallpaper.
+- Vibration uses Android's built-in click effect; click sound can be turned off.
+- Left/right one-handed mode.
+- Password and PIN fields: no suggestions, no undo, no tools and no emoji.
+- Enter key label follows the app (Search, Send, Go, Done).
+- Slide on the space bar to move the cursor by character; emoji are not split.
+- The space bar stays available in browser address and search fields.
 
-Belum ada di versi ini: latar dari foto galeri, 8 tema lama, pengaturan ukuran/jarak tombol,
-baris angka, simbol tahan, riwayat clipboard 20 item, dan TalkBack.
+Not in this version yet: gallery photo backgrounds, the 8 old themes, key size/gap controls,
+a number row, long-press symbols, 20-item clipboard history, and TalkBack.
 
-Privasi: tanpa izin internet. Kata yang dipelajari disimpan lokal dan bisa dihapus lewat
-"Hapus kata yang dipelajari" di Pengaturan. Clipboard dibaca hanya saat tombol Tempel ditekan.
+Privacy: no internet permission. Learned words are stored locally and can be removed with
+"Forget learned words" in Settings. Clipboard is read only when you press Paste.
 
-Cara pasang: unduh APK di bawah, buka, izinkan pemasangan dari sumber ini, lalu buka
-Yinlin Keys dan ikuti langkah 1 dan 2. Android 5 atau lebih baru.
+Install: download the APK below, open it, allow installation from this source, then open
+Yinlin Keys and follow steps 1 and 2. Android 5 or newer.
 
-Kredit: Yinlin dan Wuthering Waves milik Kuro Games. Latar tema Yinlin memakai fan art
-dari Pinterest; nama pembuatnya tidak diketahui.
+Credits: Yinlin and Wuthering Waves belong to Kuro Games. The Yinlin theme uses fan art
+from Pinterest; the artist is unknown.

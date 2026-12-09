@@ -24,14 +24,14 @@ Android 5+ - no ads - no internet
 
 1. Download the latest APK on the [Releases](../../releases) page.
 2. Open the APK file and allow installation from this source.
-3. Open Yinlin Keys, follow step 1 and 2 on the screen.
+3. Open Yinlin Keys, follow steps 1 and 2 on the screen.
 
 ## Privacy
 
 - No internet permission, so nothing typed here can leave the device.
 - Suggestions come from a built-in dictionary plus words learned on the device. Learned words are stored
-  in local app settings and can be removed with "Hapus kata yang dipelajari" in Settings.
-- Clipboard is handled by Android. The keyboard reads it only when you press Tempel, and does not keep
+  in local app settings and can be removed with "Hapus kata yang dipelajari" (Forget learned words) in Settings.
+- Clipboard is handled by Android. The keyboard reads it only when you press Paste, and does not keep
   its own clipboard history.
 - No text, password or PIN field data is stored.
 

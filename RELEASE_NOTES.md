@@ -12,6 +12,7 @@ Mesin baru: tampilan Java, inti Rust.
 - Kolom password/PIN: tanpa saran, tanpa undo, tanpa alat, tanpa emoji.
 - Label tombol Enter menyesuaikan aplikasi (Cari, Kirim, Buka, Selesai).
 - Geser di spasi untuk memindah kursor per huruf; emoji tidak terbelah.
+- Kolom alamat/pencarian browser tetap punya tombol spasi.
 
 Belum ada di versi ini: latar dari foto galeri, 8 tema lama, pengaturan ukuran/jarak tombol,
 baris angka, simbol tahan, riwayat clipboard 20 item, dan TalkBack.

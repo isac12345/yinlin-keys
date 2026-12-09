@@ -44,5 +44,6 @@ Android 5+ - no ads - no internet
 
 ## Credits
 
-Yinlin and Wuthering Waves belong to Kuro Games. The Yinlin theme uses fan art found on Pinterest;
+Yinlin and Wuthering Waves belong to Kuro Games. The Yinlin theme uses fan art found on
+[Pinterest](https://i.pinimg.com/originals/15/68/e2/1568e2df06dfba4b4095e65c98823176.jpg);
 the artist is unknown. If you are the artist and want it removed, open an issue.

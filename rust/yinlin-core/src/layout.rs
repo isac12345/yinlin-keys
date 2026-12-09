@@ -187,11 +187,12 @@ fn alpha(field: FieldKind, shift: bool) -> Vec<Vec<Key>> {
             kw("⏎", Action::Enter, 15),
         ],
         FieldKind::Url => vec![
-            kw("?123", Action::ToSymbols, 15),
+            kw("?123", Action::ToSymbols, 12),
             ch('/'),
+            kw("␣", Action::Space, 30),
             ch('.'),
-            kw(".com", Action::Text(".com".into()), 15),
-            kw("⏎", Action::Enter, 15),
+            kw(".com", Action::Text(".com".into()), 12),
+            kw("⏎", Action::Enter, 12),
         ],
         _ => vec![
             kw("?123", Action::ToSymbols, 15),
@@ -262,7 +263,7 @@ mod tests {
         assert!(all_chars(&e).contains('@'));
         let u = build(LayoutKind::Alpha, FieldKind::Url, false, false, Hand::Off, false);
         assert!(u.rows.iter().flatten().any(|k| k.label == ".com"));
-        assert!(!u.rows.iter().flatten().any(|k| k.action == Action::Space));
+        assert!(u.rows.iter().flatten().any(|k| k.action == Action::Space));
     }
 
     #[test]

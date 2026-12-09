@@ -620,3 +620,41 @@ C selesai dan terverifikasi di CI. Berikutnya wiring ke `YinlinIME` (Fase 1), bu
   59 ms, status finished.
 - CI run `48057725297` (Rust core) dan `48057725061` (APK) sukses.
 - APK baru: 500 KB, SHA256 `8ee14f2a9fd3bee34ff95674db0126c1f95544356349cf6cad5d572675803e87`.
+
+### Ronde 8: tema Yinlin dengan gambar asli
+
+- Tema keempat `Theme::Yinlin` (indeks 3): latar `#120A1E`, tombol `#241436`,
+  tombol khusus `#35204D`, teks `#F1E7FF`, aksen emas `#E8C15A`. Kontras teks
+  terhadap tombol 14,3 dan aksen terhadap latar 11,2; tes batas 7,0 dan 4,5 lulus.
+- Gambar latar memakai fan art Yinlin dari Pinterest, disimpan di
+  `app/src/main/res/drawable-nodpi/yinlin_bg.jpg` (1080x1920, 340 KB). Aplikasi
+  memuatnya lewat `CoreKeyboardView.setWallpaperRes`; modul tidak memakai `R`
+  aplikasi. Gambar dipotong selebar papan dengan fokus 28% dari atas, diberi
+  lapisan gelap 47% dan gradasi bawah agar teks tetap terbaca. Tombol Yinlin
+  dibuat 69% opasitas supaya gambar terlihat di sela dan di bawah tombol.
+- Bila gambar gagal dimuat, tema memakai latar gambar kode lama (gradasi ungu,
+  benang boneka, kilat) sebagai cadangan.
+- Tes Rust baru: `yinlin_is_violet_with_gold`; tes aksen biru dibatasi ke tiga
+  tema netral. Semua tes kontras dan migrasi tetap lulus.
+- Bukti di HP: tema dipilih, papan tombol menampilkan gambar Yinlin di Termux;
+  tangkapan layar diperiksa langsung.
+- CI run `48070580414` (Rust core) dan `48070580283` (APK) sukses.
+
+### Ronde 9: spasi di kolom alamat/pencarian browser
+
+- Penyebab: kolom alamat/pencarian browser melaporkan variasi URI, sehingga
+  layout memakai baris `FieldKind::Url` yang berisi `/`, `.`, dan `.com` tanpa
+  tombol spasi. Pengguna tidak bisa mengetik pencarian beberapa kata.
+- Perbaikan: baris URL sekarang berisi `?123`, `/`, spasi (bobot 30), `.`, `.com`,
+  dan Enter. Kunci `.com` tetap ada.
+- Tes `email_and_url_keys` diubah: layout URL wajib punya `Action::Space`.
+- CI run `48206142656`: 48 tes Rust lulus, SelfTest `pass=107 fail=0`.
+- CI run `48206169081` (tag v2.0): APK sukses.
+
+### Rilis v2.0
+
+- APK `YinlinKeys-2.0.apk`, 861.175 byte (841 KB), SHA256
+  `975647d2a695894f3803aed14dde1a034f4b2ac72a3110859a1891bb013ccbb8`.
+- Rilis: https://github.com/isac12345/yinlin-keys/releases/tag/v2.0
+- Sumber fan art: Pinterest, nama pembuat tidak diketahui. Kredit dan tautan
+  gambar dicantumkan di README. Yinlin dan Wuthering Waves milik Kuro Games.

@@ -6,22 +6,24 @@ Status: tahap A (undo/redo, geser spasi, clipboard) dan tahap B (view keyboard) 
 
 ## 0. Status rilis
 
-Status: v1 inti selesai dan dirilis sebagai `v2.0-uji` pada 2026-12-08.
+Status: v2 inti selesai dan dirilis sebagai `v2.0` pada 2026-12-09.
 
-- APK: `YinlinKeys-2.0-uji.apk`, 499 KB, SHA256
-  `8ee14f2a9fd3bee34ff95674db0126c1f95544356349cf6cad5d572675803e87`.
-- Rilis GitHub: https://github.com/isac12345/yinlin-keys/releases/tag/v2.0-uji
+- APK: `YinlinKeys-2.0.apk`, 841 KB (861.175 byte), SHA256
+  `975647d2a695894f3803aed14dde1a034f4b2ac72a3110859a1891bb013ccbb8`.
+- Rilis GitHub: https://github.com/isac12345/yinlin-keys/releases/tag/v2.0
 - Sudah ada: saran kata, panel alat (undo/redo/salin/potong/tempel), emoji,
-  tema Terang/Gelap/AMOLED, getar dan suara, satu tangan, mode privat, label
-  Enter, geser spasi, migrasi tema lama.
-- Belum ada dan sengaja ditunda: latar foto, 8 tema lama, pengaturan ukuran/jarak
-  tombol, baris angka, simbol tahan, popup tombol, riwayat clipboard 20 item,
-  TalkBack.
-- Verifikasi: 107 pemeriksaan logika lulus, 47 tes Rust lulus, CI build APK
+  tema Terang/Gelap/AMOLED/Yinlin (latar fan art Yinlin), getar dan suara,
+  satu tangan, mode privat, label Enter, geser spasi, spasi di kolom
+  alamat/pencarian browser, migrasi tema lama.
+- Belum ada dan sengaja ditunda: latar dari foto galeri, 8 tema lama,
+  pengaturan ukuran/jarak tombol, baris angka, simbol tahan, popup tombol,
+  riwayat clipboard 20 item, TalkBack.
+- Verifikasi: 107 pemeriksaan logika lulus, 48 tes Rust lulus, CI build APK
   sukses, terpasang dan diuji di satu perangkat (720x1600, Android 14).
   Belum diuji di 3 perangkat seperti kriteria rencana.
 - Catatan: definisi selesai v1 di bagian 15 belum terpenuhi untuk instrumented
-  test, screenshot test, dan uji 3 perangkat. Rilis ini adalah rilis uji.
+  test, screenshot test, dan uji 3 perangkat. Rilis 2.0 sudah publik, tetapi
+  verifikasinya belum seluas yang direncanakan.
 
 ## 1. Ringkasan keputusan
 

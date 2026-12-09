@@ -17,6 +17,7 @@ public class SelfTest {
         int s = 0, e = 0;
         List<int[]> updates = new ArrayList<>();
         int lastAction = -1;
+        boolean stickyCaps; // aplikasi yang selalu melapor caps walau sudah di tengah kata
         void note() { updates.add(new int[] {s, e}); }
         InputConnection ic = (InputConnection) Proxy.newProxyInstance(
             InputConnection.class.getClassLoader(), new Class<?>[] {InputConnection.class},
@@ -43,7 +44,6 @@ public class SelfTest {
                 }
                 return null;
             });
-        boolean stickyCaps; // aplikasi yang selalu melapor caps walau sudah di tengah kata
         void flush(CoreKeyboardController c) { for (int[] u : updates) c.onUpdateSelection(u[0], u[1]); updates.clear(); }
     }
 

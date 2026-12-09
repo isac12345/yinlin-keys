@@ -37,11 +37,13 @@ public class SelfTest {
                     case "performEditorAction": lastAction = (Integer) a[0]; return true;
                     case "performContextMenuAction": s = 0; e = t.length(); note(); return true;
                     case "getCursorCapsMode": {
+                        if (stickyCaps) return 0x4000;
                         String b = t.substring(0, s);
                         return (b.isEmpty() || b.endsWith(". ")) ? 0x4000 : 0; }
                 }
                 return null;
             });
+        boolean stickyCaps; // aplikasi yang selalu melapor caps walau sudah di tengah kata
         void flush(CoreKeyboardController c) { for (int[] u : updates) c.onUpdateSelection(u[0], u[1]); updates.clear(); }
     }
 
@@ -111,6 +113,13 @@ public class SelfTest {
         check("lowercase after cancel", r.text(), "a");
         r.c.onKey("shift");
         check("shift once manual", r.ui.shift, 1);
+
+        // 1c. aplikasi yang selalu melapor caps tidak membuat huruf besar nyangkut
+        r = new Rig(); r.start(TEXT, 0);
+        r.ed.stickyCaps = true;
+        r.type("Hai");
+        check("sticky caps: shift off after first letter", r.ui.shift, 0);
+        check("sticky caps: layout lowercase", r.ui.layout.rows.get(0).get(0).label, "q");
 
         // 2. update seleksi tertunda saat mengetik cepat tidak menghapus riwayat
         r = new Rig(); r.start(0x1, 0);

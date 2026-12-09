@@ -363,9 +363,12 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             String w = currentWord(ic);
             if (!w.isEmpty()) Native.learn(inputType, w);
         }
+        int beforeShift = displayShift();
         commit(ic, text);
         autoShift = false;
         if (shiftState == 1) shiftState = 0;
+        // Layout masih huruf besar dari auto-caps; tanpa rebuild, sisa kata ikut besar.
+        if (displayShift() != beforeShift) rebuild();
         afterEdit();
     }
 
@@ -462,7 +465,9 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         InputConnection ic = host.inputConnection();
         if (ic != null && (policy & Native.P_AUTOCAP) != 0 && shiftState != 2) {
             int caps = ic.getCursorCapsMode(inputType);
-            boolean want = caps != 0;
+            // Beberapa aplikasi tetap melapor caps setelah huruf pertama. Huruf sebelum
+            // kursor adalah bukti nyata bahwa kita sudah di tengah kata.
+            boolean want = caps != 0 && !wordBeforeCursor(ic);
             if (want != autoShift) {
                 autoShift = want;
                 rebuild();
@@ -470,6 +475,13 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             }
         }
         ui.setShiftState(displayShift());
+    }
+
+    private boolean wordBeforeCursor(InputConnection ic) {
+        CharSequence b = ic.getTextBeforeCursor(1, 0);
+        if (b == null || b.length() == 0) return false;
+        char c = b.charAt(b.length() - 1);
+        return Character.isLetter(c) || c == '\'' || c == '_';
     }
 
     /** 0 mati, 1 sekali/otomatis, 2 kunci. */

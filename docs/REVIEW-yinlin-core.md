@@ -658,3 +658,21 @@ C selesai dan terverifikasi di CI. Berikutnya wiring ke `YinlinIME` (Fase 1), bu
 - Rilis: https://github.com/isac12345/yinlin-keys/releases/tag/v2.0
 - Sumber fan art: Pinterest, nama pembuat tidak diketahui. Kredit dan tautan
   gambar dicantumkan di README. Yinlin dan Wuthering Waves milik Kuro Games.
+
+### Ronde 10: caps lock nyangkut
+
+- Gejala: huruf pertama benar besar, tetapi sisa kata tetap besar walau pengguna
+  tidak menekan shift. Beberapa aplikasi terus melaporkan mode caps setelah huruf
+  pertama, jadi `applyAutoCaps` menyalakan auto-shift lagi di tengah kata.
+- Perbaikan 1: layout dihitung ulang segera setelah auto-shift turun. Sebelumnya
+  status shift turun tetapi tombol tetap menampilkan huruf besar.
+- Perbaikan 2: mode caps dari aplikasi diabaikan bila huruf tepat sebelum kursor
+  masih huruf (atau `'` / `_`). Kursor di awal kata atau setelah spasi tetap
+  memakai mode caps dari aplikasi.
+- Tes baru di SelfTest: aplikasi palsu yang selalu melapor caps; setelah "Hai"
+  shift harus 0 dan baris pertama layout "q". Jumlah pemeriksaan 107 -> 109.
+- CI `48212855307`: 48 tes Rust lulus, SelfTest `pass=109 fail=0`.
+- CI `48213180952` (tag v2.1): APK sukses.
+- Rilis v2.1: `YinlinKeys-2.1.apk`, 861.206 byte, SHA256
+  `33b71c76cf95fad13a24ac23e00a75eb019a2382988095e08d7f82cc10b4b9a5`.
+  Terpasang di HP uji sebagai versionCode 4, versionName 2.1.

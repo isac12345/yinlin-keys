@@ -66,6 +66,26 @@ final class Prefs {
     boolean sug() { return sp.getBoolean("sug", true); }
     boolean paste() { return sp.getBoolean("paste", true); }
     boolean cap() { return sp.getBoolean("cap", true); }
+    /** Dua ketukan spasi jadi ". " (hanya kolom teks biasa). */
+    boolean dot() { return sp.getBoolean("dot", true); }
     boolean hint() { return sp.getBoolean("hint", true); }
     boolean bold() { return sp.getBoolean("bold", false); }
+
+    /** Terapkan semua pengaturan ke controller dan view (dipakai IME dan pratinjau pengaturan). */
+    void applyTo(CoreKeyboardController ctl, CoreKeyboardView kv, int yinlinWallpaperRes) {
+        int t = theme();
+        ctl.setTheme(t);
+        kv.setWallpaperRes(t == 3 ? yinlinWallpaperRes : 0);
+        ctl.setOneHand(one());
+        ctl.setSuggestionsEnabled(sug());
+        ctl.setAutoCapitalize(cap());
+        ctl.setDoubleSpacePeriod(dot());
+        kv.setHapticEnabled(haptic());
+        kv.setSoundEnabled(sound());
+        kv.setVibrationMs(vibMs());
+        kv.setHintsEnabled(hint());
+        kv.setPopupEnabled(popup());
+        kv.setLongPressMs(longMs());
+        kv.refreshMotionSetting();
+    }
 }

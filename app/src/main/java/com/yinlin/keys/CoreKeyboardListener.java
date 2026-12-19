@@ -10,11 +10,14 @@ public interface CoreKeyboardListener {
     int TOOL_PASTE = 5;
     int TOOL_COUNT = 6;
 
-    /** action: "c:x", "t:teks", "shift", "bksp", "enter", "space", "sym", "abc", "emoji". */
+    /** action: "c:x", "t:teks", "shift", "bksp", "enter", "space", "sym", "abc", "emoji", "esearch". */
     void onKey(String action);
 
     /** Saran kata; pada mode emoji, berisi emoji yang dipilih. */
     void onSuggestion(String word);
+
+    /** Emoji dari grid panel; disisipkan apa adanya (tanpa spasi). */
+    void onEmoji(String emoji);
 
     /** Geseran kursor dari tombol spasi, dalam karakter (kiri negatif). */
     void onSpaceSwipe(int steps);

@@ -14,6 +14,13 @@ final class CoreKeyGeometry {
     static final float TOOLS_MIN_WIDTH_DP = 260f;
     static final int MAX_CHIPS = 3;
     static final int MAX_EMOJI = 6;
+    /** Panel emoji: ukuran sel, dan tinggi total sama dengan keyboard empat baris. */
+    static final float EMOJI_CELL_DP = 44f;
+    static final int EMOJI_MIN_COLS = 5;
+    static final int EMOJI_REF_ROWS = 4;
+    /** Popup tekan-lama: lebar minimal satu pilihan. */
+    static final float POPUP_ITEM_DP = 40f;
+    static final float POPUP_MIN_H_DP = 44f;
 
     /** Mode strip. */
     static final int MODE_PRIVATE = 0;
@@ -46,6 +53,10 @@ final class CoreKeyGeometry {
 
     final List<Cell> cells = new ArrayList<>();
     float widthPx, contentLeft, contentWidth, stripHeight, totalHeight, density;
+    /** Panel emoji (hanya layout "Emoji"): area grid dan ukuran sel. */
+    boolean emojiPanel;
+    float panelL, panelT, panelR, panelB, emojiCell;
+    int emojiCols = EMOJI_MIN_COLS;
 
     static CoreKeyGeometry compute(Native.LayoutSpec spec, float widthPx, float density) {
         CoreKeyGeometry g = new CoreKeyGeometry();
@@ -62,6 +73,17 @@ final class CoreKeyGeometry {
         }
         float keyH = spec.keyHeightDp * density;
         float y = g.stripHeight + gap;
+        if ("Emoji".equals(spec.kind)) {
+            // Baris bawah tetap di tempat baris bawah keyboard biasa; grid mengisi ruang di atasnya.
+            g.emojiPanel = true;
+            g.panelT = y;
+            y += Math.max(0, EMOJI_REF_ROWS - spec.rows.size()) * (keyH + gap);
+            g.panelB = y - gap;
+            g.panelL = g.contentLeft + pad;
+            g.panelR = g.contentLeft + g.contentWidth - pad;
+            g.emojiCols = Math.max(EMOJI_MIN_COLS, (int) Math.floor((g.panelR - g.panelL) / (EMOJI_CELL_DP * density)));
+            g.emojiCell = (g.panelR - g.panelL) / g.emojiCols;
+        }
         for (List<Native.Key> row : spec.rows) {
             int sum = 0;
             for (Native.Key k : row) sum += Math.max(1, k.weight);
@@ -83,7 +105,8 @@ final class CoreKeyGeometry {
         float slop = GAP_DP * density / 2f;
         Cell best = null;
         float bestD = Float.MAX_VALUE;
-        for (Cell c : cells) {
+        for (int i = 0, n = cells.size(); i < n; i++) {
+            Cell c = cells.get(i);
             if (x >= c.l - slop && x <= c.r + slop && y >= c.t - slop && y <= c.b + slop) {
                 float dx = Math.max(0, Math.max(c.l - x, x - c.r));
                 float dy = Math.max(0, Math.max(c.t - y, y - c.b));
@@ -92,6 +115,70 @@ final class CoreKeyGeometry {
             }
         }
         return best;
+    }
+
+    // ---------- popup tekan-lama ----------
+
+    /**
+     * Kotak popup di atas tombol. out: [0]=kiri [1]=atas [2]=kanan [3]=bawah [4]=lebar satu pilihan.
+     * Pilihan pertama berada tepat di atas tombol bila muat; kotak selalu di dalam view
+     * dan tidak turun menutupi tombolnya sendiri.
+     */
+    void popupBox(Cell c, int n, float minItemW, float[] out) {
+        float pad = PAD_DP * density, gap = GAP_DP * density;
+        float itemW = Math.max(c.r - c.l, Math.max(minItemW, POPUP_ITEM_DP * density));
+        float room = Math.max(1f, widthPx - 2 * pad);
+        if (n * itemW > room) itemW = room / Math.max(1, n);
+        float total = n * itemW;
+        float l = (c.l + c.r) / 2f - itemW / 2f;
+        if (l + total > widthPx - pad) l = widthPx - pad - total;
+        if (l < pad) l = pad;
+        float h = Math.max(c.b - c.t, POPUP_MIN_H_DP * density);
+        float t = c.t - gap - h;
+        if (t < 0f) {
+            t = 0f;
+            h = Math.max(0f, c.t - gap);
+        }
+        out[0] = l;
+        out[1] = t;
+        out[2] = l + total;
+        out[3] = t + h;
+        out[4] = itemW;
+    }
+
+    /** Pilihan popup di bawah jari (dijepit ke ujung kiri/kanan). */
+    static int popupIndexAt(float x, float left, float itemW, int n) {
+        if (n <= 0 || itemW <= 0f) return 0;
+        int i = (int) Math.floor((x - left) / itemW);
+        return i < 0 ? 0 : (i >= n ? n - 1 : i);
+    }
+
+    // ---------- panel emoji ----------
+
+    /** Tab di strip atas (0 sampai tabs-1) pada titik (x,y); -1 bila di luar. */
+    int tabAt(float x, float y, int tabs) {
+        if (y < 0f || y > stripHeight || x < contentLeft || x >= contentLeft + contentWidth || tabs <= 0) return -1;
+        int i = (int) ((x - contentLeft) / (contentWidth / tabs));
+        return i >= tabs ? tabs - 1 : i;
+    }
+
+    int emojiRows(int count) {
+        return emojiCols <= 0 ? 0 : (count + emojiCols - 1) / emojiCols;
+    }
+
+    /** Batas geser grid (piksel) untuk count emoji. */
+    float emojiMaxScroll(int count) {
+        return Math.max(0f, emojiRows(count) * emojiCell - (panelB - panelT));
+    }
+
+    /** Indeks emoji di titik (x,y) pada grid yang tergeser scroll px; -1 bila kosong/di luar. */
+    int emojiAt(float x, float y, float scroll, int count) {
+        if (!emojiPanel || x < panelL || x >= panelR || y < panelT || y >= panelB || emojiCell <= 0f) return -1;
+        int col = (int) ((x - panelL) / emojiCell);
+        int row = (int) Math.floor((y - panelT + scroll) / emojiCell);
+        if (row < 0 || col >= emojiCols) return -1;
+        int i = row * emojiCols + col;
+        return i < count ? i : -1;
     }
 
     boolean toolsFit() {

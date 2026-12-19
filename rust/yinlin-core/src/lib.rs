@@ -5,7 +5,9 @@ pub mod edit;
 pub mod emoji;
 pub mod input_type;
 pub mod layout;
+pub mod motion;
 pub mod privacy;
+pub mod smart;
 pub mod theme;
 
 #[cfg(feature = "android")]
@@ -14,9 +16,20 @@ pub mod jni_bridge;
 use dict::Dictionary;
 use edit::{Edit, SwipeCursor, UndoStack};
 use privacy::ClipboardGuard;
-use emoji::EmojiIndex;
-use input_type::Policy;
+use emoji::{EmojiIndex, RecentEmoji};
+use input_type::{FieldKind, Policy};
 use layout::{Hand, Layout, LayoutKind};
+use std::collections::HashMap;
+
+/// Halaman yang diminta UI (nilai kabel JNI).
+pub const PAGE_ALPHA: i32 = 0;
+pub const PAGE_SYMBOLS: i32 = 1;
+pub const PAGE_EMOJI: i32 = 2;
+
+/// Kunci cache layout: semua masukan yang memengaruhi hasil `layout::build`.
+type LayoutKey = (FieldKind, LayoutKind, bool, bool, Hand, bool);
+/// Batas entri cache; kombinasi nyata sangat sedikit, batas ini hanya pagar pengaman memori.
+const MAX_LAYOUT_CACHE: usize = 96;
 
 /// Satu pintu untuk lapisan UI/JNI.
 pub struct Engine {
@@ -25,6 +38,8 @@ pub struct Engine {
     pub undo: UndoStack,
     pub clip: ClipboardGuard,
     pub swipe: SwipeCursor,
+    pub recent: RecentEmoji,
+    layout_cache: HashMap<LayoutKey, String>,
 }
 
 /// Teks edit lebih panjang dari ini tidak dicatat (undo dikosongkan) agar memori tetap kecil.
@@ -40,6 +55,8 @@ impl Engine {
             undo: UndoStack::default(),
             clip: ClipboardGuard::new(CLIPBOARD_TTL_MS),
             swipe: SwipeCursor::new(24.0),
+            recent: RecentEmoji::default(),
+            layout_cache: HashMap::new(),
         }
     }
 
@@ -47,14 +64,46 @@ impl Engine {
         Policy::from_android(android_input_type)
     }
 
+    /// Halaman yang benar-benar dipakai: simbol dan emoji hanya untuk kolom huruf; emoji tidak untuk kolom privat.
+    fn resolve_page(p: &Policy, page: i32) -> LayoutKind {
+        let default = layout::default_page(p.kind);
+        match page {
+            PAGE_SYMBOLS if default == LayoutKind::Alpha => LayoutKind::Symbols,
+            PAGE_EMOJI if default == LayoutKind::Alpha && !p.private => LayoutKind::Emoji,
+            _ => default,
+        }
+    }
+
     pub fn layout(&self, android_input_type: i32, symbols: bool, shift: bool, landscape: bool, hand: Hand) -> Layout {
+        let page = if symbols { PAGE_SYMBOLS } else { PAGE_ALPHA };
+        self.layout_page(android_input_type, page, shift, landscape, hand)
+    }
+
+    pub fn layout_page(&self, android_input_type: i32, page: i32, shift: bool, landscape: bool, hand: Hand) -> Layout {
         let p = Policy::from_android(android_input_type);
-        let page = if symbols && layout::default_page(p.kind) == LayoutKind::Alpha {
-            LayoutKind::Symbols
-        } else {
-            layout::default_page(p.kind)
-        };
-        layout::build(page, p.kind, shift, landscape, hand, p.signed)
+        let kind = Self::resolve_page(&p, page);
+        layout::build(kind, p.kind, shift, landscape, hand, p.signed)
+    }
+
+    /// Layout dalam format kabel, di-cache per kombinasi state sehingga ganti shift/halaman berulang
+    /// tidak membangun ulang. Shift hanya memengaruhi halaman huruf, jadi tidak ikut kunci di halaman lain.
+    pub fn layout_wire(&mut self, android_input_type: i32, page: i32, shift: bool, landscape: bool, hand: Hand) -> &str {
+        let p = Policy::from_android(android_input_type);
+        let kind = Self::resolve_page(&p, page);
+        let shift = shift && kind == LayoutKind::Alpha;
+        let key: LayoutKey = (p.kind, kind, shift, landscape, hand, p.signed);
+        if !self.layout_cache.contains_key(&key) {
+            if self.layout_cache.len() >= MAX_LAYOUT_CACHE {
+                self.layout_cache.clear();
+            }
+            let wire = layout::build(kind, p.kind, shift, landscape, hand, p.signed).to_wire();
+            self.layout_cache.insert(key, wire);
+        }
+        self.layout_cache.get(&key).map_or("", String::as_str)
+    }
+
+    pub fn layout_cache_len(&self) -> usize {
+        self.layout_cache.len()
     }
 
     /// Saran kata; kosong bila kebijakan kolom melarang (mis. password).
@@ -106,6 +155,33 @@ impl Default for Engine {
 
 #[cfg(test)]
 mod tests {
+    /// Aturan proyek: kode sumber hanya ASCII (data seperti emoji.tsv dikecualikan).
+    #[test]
+    fn source_files_are_ascii() {
+        fn walk(dir: &std::path::Path, exts: &[&str], bad: &mut Vec<String>) {
+            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, exts, bad);
+                } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
+                    let bytes = std::fs::read(&p).unwrap();
+                    if let Some(i) = bytes.iter().position(|b| !b.is_ascii()) {
+                        let line = bytes[..i].iter().filter(|b| **b == b'\n').count() + 1;
+                        bad.push(format!("{}:{}", p.display(), line));
+                    }
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut bad = Vec::new();
+        walk(&root.join("src"), &["rs"], &mut bad);
+        walk(&root.join("tools"), &["py"], &mut bad);
+        walk(&root.join("android"), &["java", "sh"], &mut bad);
+        walk(&root.join("../../app/src/main/java"), &["java"], &mut bad);
+        assert!(bad.is_empty(), "non-ASCII di kode sumber: {bad:?}");
+    }
+
     use super::*;
 
     const PASSWORD: i32 = 0x1 | 0x80;
@@ -167,6 +243,90 @@ mod tests {
         let e = Engine::new();
         let l = e.layout(0x2 | 0x1000, false, false, false, Hand::Off);
         assert!(l.rows.iter().flatten().any(|k| k.label == "-"));
+    }
+
+    #[test]
+    fn layout_wire_is_cached_per_state_and_equals_fresh_build() {
+        let mut e = Engine::new();
+        let fresh = e.layout(TEXT, false, false, false, Hand::Off).to_wire();
+        assert_eq!(e.layout_wire(TEXT, PAGE_ALPHA, false, false, Hand::Off), fresh);
+        assert_eq!(e.layout_cache_len(), 1);
+        for _ in 0..5 {
+            assert_eq!(e.layout_wire(TEXT, PAGE_ALPHA, false, false, Hand::Off), fresh);
+        }
+        assert_eq!(e.layout_cache_len(), 1, "panggilan ulang tidak menambah entri");
+        let up = e.layout_wire(TEXT, PAGE_ALPHA, true, false, Hand::Off).to_string();
+        assert_ne!(up, fresh);
+        assert_eq!(e.layout_cache_len(), 2);
+        // Shift tidak memengaruhi halaman simbol dan emoji: satu entri saja.
+        let a = e.layout_wire(TEXT, PAGE_SYMBOLS, false, false, Hand::Off).to_string();
+        let b = e.layout_wire(TEXT, PAGE_SYMBOLS, true, false, Hand::Off).to_string();
+        assert_eq!(a, b);
+        assert_eq!(e.layout_cache_len(), 3);
+        e.layout_wire(TEXT, PAGE_EMOJI, true, false, Hand::Off);
+        e.layout_wire(TEXT, PAGE_EMOJI, false, false, Hand::Off);
+        assert_eq!(e.layout_cache_len(), 4);
+        // Landscape dan satu tangan = state berbeda.
+        e.layout_wire(TEXT, PAGE_ALPHA, false, true, Hand::Off);
+        e.layout_wire(TEXT, PAGE_ALPHA, false, false, Hand::Left);
+        assert_eq!(e.layout_cache_len(), 6);
+        // Jenis kolom berbeda = entri berbeda walau halamannya sama.
+        let url = e.layout_wire(0x1 | 0x10, PAGE_ALPHA, false, false, Hand::Off).to_string();
+        assert_ne!(url, fresh);
+        assert_eq!(e.layout_cache_len(), 7);
+    }
+
+    #[test]
+    fn layout_cache_stays_bounded() {
+        let mut e = Engine::new();
+        let kinds = [0x1, 0x1 | 0x10, 0x1 | 0x20, 0x1 | 0xB0, 0x1 | 0x20000, 0x2, 0x2 | 0x1000, 0x2 | 0x2000, 0x3, 0x4, 0x4 | 0x10];
+        for _ in 0..3 {
+            for k in kinds {
+                for page in [PAGE_ALPHA, PAGE_SYMBOLS, PAGE_EMOJI] {
+                    for shift in [false, true] {
+                        for land in [false, true] {
+                            for hand in [Hand::Off, Hand::Left, Hand::Right] {
+                                let w = e.layout_wire(k, page, shift, land, hand).to_string();
+                                assert!(!w.is_empty());
+                                assert!(e.layout_cache_len() <= MAX_LAYOUT_CACHE);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn emoji_page_only_for_non_private_alpha_fields() {
+        let e = Engine::new();
+        assert_eq!(e.layout_page(TEXT, PAGE_EMOJI, false, false, Hand::Off).kind, LayoutKind::Emoji);
+        assert_eq!(e.layout_page(0x1 | 0x10, PAGE_EMOJI, false, false, Hand::Off).kind, LayoutKind::Emoji);
+        assert_eq!(e.layout_page(PASSWORD, PAGE_EMOJI, false, false, Hand::Off).kind, LayoutKind::Alpha);
+        assert_eq!(e.layout_page(PIN, PAGE_EMOJI, false, false, Hand::Off).kind, LayoutKind::Numpad);
+        assert_eq!(e.layout_page(0x2, PAGE_EMOJI, false, false, Hand::Off).kind, LayoutKind::Numpad);
+        assert_eq!(e.layout_page(TEXT, 77, false, false, Hand::Off).kind, LayoutKind::Alpha);
+        let l = e.layout_page(TEXT, PAGE_EMOJI, false, false, Hand::Off);
+        assert_eq!(l.rows.len(), 1);
+        let row = &l.rows[0];
+        let total: u32 = row.iter().map(|k| u32::from(k.weight)).sum();
+        assert_eq!(total, layout::ROW_WEIGHT);
+        let space = row.iter().find(|k| k.action == layout::Action::Space).unwrap();
+        assert_eq!(u32::from(space.weight) * 2, total);
+        assert!(row.iter().any(|k| k.action == layout::Action::ToAlpha));
+        assert!(row.iter().any(|k| k.action == layout::Action::EmojiSearch));
+        assert!(row.iter().any(|k| k.action == layout::Action::Backspace));
+    }
+
+    #[test]
+    fn recent_emoji_lives_in_engine() {
+        let mut e = Engine::new();
+        e.recent.push("\u{1F600}");
+        e.recent.push("\u{1F602}");
+        let data = e.recent.export();
+        let mut e2 = Engine::new();
+        e2.recent.import(&data, &e2.emoji);
+        assert_eq!(e2.recent.list(), e.recent.list());
     }
 
     #[test]

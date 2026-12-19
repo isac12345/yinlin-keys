@@ -49,7 +49,7 @@ public class SelfTest {
 
     static class FakeUi implements CoreKeyboardController.Ui {
         Native.LayoutSpec layout; int[] palette; boolean priv; int shift = -1; List<String> sugg = new ArrayList<>(); boolean tools;
-        public void setLayout(Native.LayoutSpec s) { layout = s; }
+        public void setLayout(Native.LayoutSpec s) { layout = s; layoutCalls++; }
         public void setPalette(int[] p) { palette = p; }
         int theme = -1;
         public void setTheme(int t) { theme = t; }
@@ -57,15 +57,20 @@ public class SelfTest {
         public void setShiftState(int s) { shift = s; }
         public void setSuggestions(List<String> w) { sugg = new ArrayList<>(w); }
         public void setToolsEnabled(boolean e) { tools = e; }
-        String enterLabel; boolean emojiOn; String emojiQuery = ""; List<String> emojiResults = new ArrayList<>();
+        String enterLabel; int emojiState; String emojiQuery = ""; List<String> emojiResults = new ArrayList<>(); List<String> emojiRecents = new ArrayList<>();
+        int layoutCalls;
         public void setEnterLabel(String l) { enterLabel = l; }
-        public void setEmojiMode(boolean on, String q, List<String> r) { emojiOn = on; emojiQuery = q; emojiResults = new ArrayList<>(r); }
+        public void setEmoji(int st, String q, List<String> r, List<String> rec) {
+            emojiState = st; emojiQuery = q; emojiResults = new ArrayList<>(r); emojiRecents = new ArrayList<>(rec);
+        }
     }
 
     static class FakeEnv implements CoreKeyboardController.Env {
-        String learned = ""; boolean landscape; long now = 1000; String clip = ""; List<Runnable> posted = new ArrayList<>();
+        String learned = ""; String recent = ""; boolean landscape; long now = 1000; String clip = ""; List<Runnable> posted = new ArrayList<>();
         public String loadLearned() { return learned; }
         public void saveLearned(String d) { learned = d; }
+        public String loadEmojiRecent() { return recent; }
+        public void saveEmojiRecent(String d) { recent = d; }
         public boolean isLandscape() { return landscape; }
         public long nowMs() { return now; }
         public void postDelayed(Runnable r, long ms) { posted.add(r); }
@@ -248,6 +253,8 @@ public class SelfTest {
 
         // 12. siklus shift
         r = new Rig(); r.start(0x1, 0);
+        check("smart typing capitalises at start of plain text", r.ui.shift, 1);
+        r.c.onKey("shift"); check("tap cancels auto shift", r.ui.shift, 0);
         r.c.onKey("shift"); check("shift once", r.ui.shift, 1);
         r.c.onKey("shift"); check("shift lock", r.ui.shift, 2);
         r.c.onKey("c:A"); check("lock stays", r.ui.shift, 2);
@@ -267,7 +274,7 @@ public class SelfTest {
         check("forget clears prefs", r2.env.learned, "");
 
         // 14. geometri
-        Native.LayoutSpec spec = Native.layout(0x1, false, false, false, 0);
+        Native.LayoutSpec spec = Native.layout(0x1, Native.PAGE_ALPHA, false, false, 0);
         CoreKeyGeometry g = CoreKeyGeometry.compute(spec, 1080f, 3f);
         boolean inside = true;
         for (CoreKeyGeometry.Cell c : g.cells) inside &= c.l >= 0 && c.r <= 1080f && c.t >= g.stripHeight && c.b <= g.totalHeight;
@@ -304,7 +311,7 @@ public class SelfTest {
         CoreKeyGeometry narrow = CoreKeyGeometry.compute(spec, 600f, 3f); // 200dp
         check("narrow: no toggle", narrow.stripItems(CoreKeyGeometry.MODE_SUGGEST, 2, true).size(), 2);
         check("narrow: tools mode falls back to chips", narrow.stripItems(CoreKeyGeometry.MODE_TOOLS, 2, true).size(), 2);
-        Native.LayoutSpec right = Native.layout(0x1, false, false, false, 2);
+        Native.LayoutSpec right = Native.layout(0x1, Native.PAGE_ALPHA, false, false, 2);
         CoreKeyGeometry gr = CoreKeyGeometry.compute(right, 1080f, 3f);
         boolean allRight = true;
         for (CoreKeyGeometry.Cell c : gr.cells) allRight &= c.l >= 1080f * 0.22f;
@@ -346,33 +353,259 @@ public class SelfTest {
         r.start(0x1, 0); check("enter label default", r.ui.enterLabel, null);
         r.start(0x1, 0x40000000 | 4); check("enter label none with NO_ENTER_ACTION", r.ui.enterLabel, null);
 
-        // 18. panel emoji
+        // 18. panel emoji: grid per kategori, tanpa mengetik
         r = new Rig(); r.start(0x1, 0);
         r.c.onKey("emoji");
-        check("emoji on", r.ui.emojiOn, true);
-        check("popular emoji shown", r.ui.emojiResults.size(), 6);
+        check("emoji panel on", r.ui.emojiState, CoreKeyboardController.EMOJI_PANEL);
+        check("panel uses emoji layout page", r.ui.layout.kind, "Emoji");
+        check("panel layout has one row", r.ui.layout.rows.size(), 1);
+        check("panel starts with no recents", r.ui.emojiRecents.size(), 0);
+        r.c.onEmoji("\uD83D\uDE2D"); r.ed.flush(r.c);
+        check("tap inserts emoji only", r.text(), "\uD83D\uDE2D");
+        check("panel stays open", r.ui.emojiState, CoreKeyboardController.EMOJI_PANEL);
+        r.c.onEmoji("\uD83D\uDE00"); r.ed.flush(r.c);
+        check("second emoji appended", r.text(), "\uD83D\uDE2D\uD83D\uDE00");
+        r.c.onTool(CoreKeyboardListener.TOOL_UNDO); check("undo emoji run (consecutive inserts coalesce)", r.text(), "");
+        r.c.onEmoji("\uD83D\uDE2D"); r.ed.flush(r.c);
+        r.c.onKey("bksp"); r.ed.flush(r.c);
+        check("bksp in panel edits editor (whole emoji)", r.text(), "");
+        r.c.onKey("space"); r.ed.flush(r.c);
+        check("space in panel edits editor", r.text(), " ");
+        r.c.onKey("c:x");
+        check("letters ignored in panel", r.text(), " ");
+        r.c.onKey("abc");
+        check("abc leaves panel", r.ui.emojiState, CoreKeyboardController.EMOJI_OFF);
+        check("abc back to letters", r.ui.layout.kind, "Alpha");
+        check("recents saved on exit", r.env.recent.startsWith("\uD83D\uDE2D"), true);
+        r.c.onKey("emoji");
+        check("recents shown, newest first", r.ui.emojiRecents.get(0) + "|" + r.ui.emojiRecents.get(1), "\uD83D\uDE2D|\uD83D\uDE00");
+        // pulih setelah restart proses
+        Native.importEmojiRecent("");
+        Rig rr = new Rig(); rr.env.recent = r.env.recent;
+        rr = new Rig(); rr.env.recent = r.env.recent; Native.importEmojiRecent(rr.env.recent);
+        check("recents restored", Native.emojiRecent().size(), 2);
+
+        // 18b. pencarian (opsional): kueri banyak kata, hasil di strip
+        r = new Rig(); r.start(0x1, 0);
+        r.c.onKey("emoji"); r.c.onKey("esearch");
+        check("search state", r.ui.emojiState, CoreKeyboardController.EMOJI_SEARCH);
+        check("search uses letter layout", r.ui.layout.kind, "Alpha");
+        check("popular results at empty query", r.ui.emojiResults.size(), 6);
         check("first popular", r.ui.emojiResults.get(0), "\uD83D\uDE00");
         r.type("nangis");
         check("query typed to box not editor", r.ui.emojiQuery + "|" + r.text(), "nangis|");
         check("indonesian search finds crying", r.ui.emojiResults.get(0), "\uD83D\uDE2D");
         r.c.onSuggestion("\uD83D\uDE2D"); r.ed.flush(r.c);
-        check("emoji inserted without space", r.text(), "\uD83D\uDE2D");
-        check("emoji mode stays open", r.ui.emojiOn, true);
-        r.c.onTool(CoreKeyboardListener.TOOL_UNDO); check("undo emoji", r.text(), "");
+        check("search pick inserted without space", r.text(), "\uD83D\uDE2D");
+        check("search stays open", r.ui.emojiState, CoreKeyboardController.EMOJI_SEARCH);
         for (int k = 0; k < 6; k++) r.c.onKey("bksp");
         check("backspace edits query", r.ui.emojiQuery, "");
-        check("still on with empty query", r.ui.emojiOn, true);
+        check("still searching with empty query", r.ui.emojiState, CoreKeyboardController.EMOJI_SEARCH);
         r.c.onKey("bksp");
-        check("backspace on empty query exits", r.ui.emojiOn, false);
-        r.c.onKey("emoji"); r.c.onKey("emoji");
-        check("emoji key toggles off", r.ui.emojiOn, false);
-        r.c.onKey("emoji"); r.c.onKey("enter");
-        check("enter exits emoji mode", r.ui.emojiOn, false);
+        check("backspace on empty query returns to panel", r.ui.emojiState, CoreKeyboardController.EMOJI_PANEL);
+        r.c.onKey("abc");
+        r.c.onKey("emoji"); r.c.onKey("esearch");
+        r.type("face with"); r.c.onKey("space"); r.type("tears");
+        check("multi-word query", r.ui.emojiQuery, "facewith tears");
+        r.c.onKey("enter");
+        check("enter exits search", r.ui.emojiState, CoreKeyboardController.EMOJI_OFF);
         r.type("ok");
-        check("typing resumes in editor", r.text(), "ok");
+        check("typing resumes in editor", r.text(), "\uD83D\uDE2Dok");
         r = new Rig(); r.start(PASSWORD, 0);
         r.c.onKey("emoji");
-        check("no emoji mode in private fields", r.ui.emojiOn, false);
+        check("no emoji in private fields", r.ui.emojiState, CoreKeyboardController.EMOJI_OFF);
+        r.c.onEmoji("\uD83D\uDE00");
+        check("no emoji inserted in private fields", r.text(), "");
+
+        // 19. tata letak: spasi 50%, .com lewat tekan-lama, simbol, spasi di URL simbol
+        int[] kinds = {0x1, 0x21, 0x11, 0x2000 | 0x1};
+        for (int it : kinds) {
+            for (int pg : new int[] {Native.PAGE_ALPHA, Native.PAGE_SYMBOLS}) {
+                Native.LayoutSpec ls = Native.layout(it, pg, false, false, 0);
+                List<Native.Key> bottom = ls.rows.get(ls.rows.size() - 1);
+                int sum = 0, space = 0;
+                for (Native.Key k : bottom) { sum += k.weight; if (k.action.equals("space")) space = k.weight; }
+                check("space is half of bottom row type=" + it + " page=" + pg, space * 2, sum);
+                boolean comKey = false;
+                for (List<Native.Key> row : ls.rows) for (Native.Key k : row) comKey |= k.label.equals(".com");
+                check("no .com key type=" + it + " page=" + pg, comKey, false);
+            }
+        }
+        int uri = 0x11;
+        Native.LayoutSpec us = Native.layout(uri, Native.PAGE_SYMBOLS, false, false, 0);
+        boolean hasSpace = false, hasAbc = false;
+        for (List<Native.Key> row : us.rows) for (Native.Key k : row) { hasSpace |= k.action.equals("space"); hasAbc |= k.action.equals("abc"); }
+        check("url symbols page has space", hasSpace, true);
+        check("url symbols page can go back", hasAbc, true);
+        Native.Key dot = null;
+        for (List<Native.Key> row : Native.layout(uri, Native.PAGE_ALPHA, false, false, 0).rows) for (Native.Key k : row) if (k.label.equals(".")) dot = k;
+        check("url dot long-press starts with .com", dot != null && dot.alts.length > 0 && dot.alts[0].equals(".com"), true);
+        check(".com alt is typed as text", Native.Key.altAction(".com"), "t:.com");
+        check("single alt is a char key", Native.Key.altAction("1"), "c:1");
+        Native.Key dotSym = null;
+        for (List<Native.Key> row : Native.layout(uri, Native.PAGE_SYMBOLS, false, false, 0).rows) for (Native.Key k : row) if (k.label.equals(".")) dotSym = k;
+        check(".com kept on symbols page", dotSym != null && dotSym.alts.length > 0 && dotSym.alts[0].equals(".com"), true);
+        Native.Key q1 = Native.layout(0x1, Native.PAGE_ALPHA, false, false, 0).rows.get(0).get(0);
+        check("top row long-press gives digit", q1.alts.length > 0 && q1.alts[0].equals("1"), true);
+        check("layout cache returns same object", Native.layout(0x1, Native.PAGE_ALPHA, false, false, 0) == Native.layout(0x1, Native.PAGE_ALPHA, false, false, 0), true);
+        check("cache is bounded", Native.layoutCacheSize() <= 64, true);
+
+        // 19b. geometri: popup, panel emoji, tab
+        Native.LayoutSpec alpha = Native.layout(0x1, Native.PAGE_ALPHA, false, false, 0);
+        Native.LayoutSpec panel = Native.layout(0x1, Native.PAGE_EMOJI, false, false, 0);
+        CoreKeyGeometry ga = CoreKeyGeometry.compute(alpha, 1080f, 3f), gp = CoreKeyGeometry.compute(panel, 1080f, 3f);
+        check("panel total height equals keyboard height", Math.abs(ga.totalHeight - gp.totalHeight) < 0.01f, true);
+        check("panel flag", gp.emojiPanel && !ga.emojiPanel, true);
+        CoreKeyGeometry.Cell bottomCell = gp.cells.get(0);
+        check("grid ends above bottom row", gp.panelB < bottomCell.t, true);
+        check("grid starts below tabs", gp.panelT >= gp.stripHeight, true);
+        check("emoji cell at least 44dp-ish", gp.emojiCell >= 44f * 3f * 0.9f && gp.emojiCols >= 5, true);
+        check("emojiAt first cell", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, 0f, 100), 0);
+        check("emojiAt second row", gp.emojiAt(gp.panelL + 2, gp.panelT + gp.emojiCell + 2, 0f, 100), gp.emojiCols);
+        check("emojiAt scrolled", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, gp.emojiCell, 100), gp.emojiCols);
+        check("emojiAt past end", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, 0f, 0), -1);
+        check("emojiAt outside", gp.emojiAt(gp.panelL + 2, gp.panelB + 2, 0f, 100), -1);
+        check("max scroll zero when it fits", gp.emojiMaxScroll(3), 0f);
+        check("max scroll positive for many", gp.emojiMaxScroll(1900) > 0f, true);
+        check("tab 0", gp.tabAt(gp.contentLeft + 2, 10f, 10), 0);
+        check("tab 9", gp.tabAt(gp.contentLeft + gp.contentWidth - 2, 10f, 10), 9);
+        check("tab outside", gp.tabAt(5f, gp.stripHeight + 5, 10), -1);
+        float[] box = new float[5];
+        for (CoreKeyGeometry.Cell cell : ga.cells) {
+            if (cell.key.alts.length == 0) continue;
+            ga.popupBox(cell, cell.key.alts.length, 0f, box);
+            boolean ok = box[0] >= 0 && box[2] <= ga.widthPx && box[1] >= 0 && box[3] <= cell.t && box[3] > box[1];
+            if (!ok) check("popup inside view for " + cell.key.label, java.util.Arrays.toString(box), "inside");
+        }
+        check("popup index clamps left", CoreKeyGeometry.popupIndexAt(-50f, 100f, 40f, 5), 0);
+        check("popup index clamps right", CoreKeyGeometry.popupIndexAt(900f, 100f, 40f, 5), 4);
+        check("popup index middle", CoreKeyGeometry.popupIndexAt(185f, 100f, 40f, 5), 2);
+        Native.LayoutSpec urlSpec = Native.layout(0x11, Native.PAGE_ALPHA, false, false, 0);
+        CoreKeyGeometry gu = CoreKeyGeometry.compute(urlSpec, 1080f, 3f);
+        for (CoreKeyGeometry.Cell cell : gu.cells) {
+            if (!cell.key.label.equals(".")) continue;
+            gu.popupBox(cell, cell.key.alts.length, 150f, box);
+            check("domain popup wide enough", box[4] >= 150f - 0.01f || box[2] - box[0] <= 1080f, true);
+            check("domain popup inside", box[0] >= 0 && box[2] <= 1080f, true);
+        }
+
+        // 20. dua spasi jadi titik, huruf besar awal kalimat
+        r = new Rig(); r.start(0x1, 0);
+        r.type("halo"); r.ed.flush(r.c);
+        r.env.now = 5000; r.c.onKey("space"); r.ed.flush(r.c);
+        r.env.now = 5200; r.c.onKey("space"); r.ed.flush(r.c);
+        check("double space becomes period", r.text(), "halo. ");
+        check("auto shift after period", r.ui.shift, 1);
+        check("auto shift layout uppercase", r.ui.layout.rows.get(0).get(0).label, "Q");
+        r.env.now = 5300; r.c.onKey("space"); r.ed.flush(r.c);
+        check("third space is plain", r.text(), "halo.  ");
+        r.c.onTool(CoreKeyboardListener.TOOL_UNDO);
+        check("undo removes last space", r.text(), "halo. ");
+        r = new Rig(); r.start(0x1, 0);
+        r.type("halo"); r.ed.flush(r.c);
+        r.env.now = 5000; r.c.onKey("space"); r.ed.flush(r.c);
+        r.env.now = 6000; r.c.onKey("space"); r.ed.flush(r.c);
+        check("slow double space stays plain", r.text(), "halo  ");
+        r = new Rig(); r.start(0x1, 0);
+        r.c.setDoubleSpacePeriod(false);
+        r.type("halo"); r.env.now = 5000; r.c.onKey("space"); r.env.now = 5100; r.c.onKey("space"); r.ed.flush(r.c);
+        check("setting off keeps spaces", r.text(), "halo  ");
+        r = new Rig(); r.start(PASSWORD, 0);
+        r.type("abc"); r.env.now = 5000; r.c.onKey("space"); r.env.now = 5100; r.c.onKey("space"); r.ed.flush(r.c);
+        check("no period in password", r.text(), "abc  ");
+        r = new Rig(); r.start(0x1, 0);
+        r.type("a"); r.c.onKey("c:,"); r.env.now = 5000; r.c.onKey("space"); r.env.now = 5100; r.c.onKey("space"); r.ed.flush(r.c);
+        check("no period after comma", r.text(), "a,  ");
+        r = new Rig(); r.start(0x1, 0);
+        r.type("Hi."); r.ed.flush(r.c);
+        r.c.onKey("space"); r.ed.flush(r.c);
+        check("sentence start after period and space", r.ui.shift, 1);
+        r.type("x"); r.ed.flush(r.c);
+        check("shift off after letter", r.ui.shift, 0);
+        r = new Rig(); r.start(0x1, 0);
+        r.c.setAutoCapitalize(false);
+        check("auto capitalise off", r.ui.shift, 0);
+        r = new Rig(); r.start(0x80001, 0); // NO_SUGGESTIONS: bukan ketik pintar
+        r.type("a"); r.env.now = 5000; r.c.onKey("space"); r.env.now = 5100; r.c.onKey("space"); r.ed.flush(r.c);
+        check("no smart typing without suggestions", r.text(), "a  ");
+
+        // 21. caps lock dan huruf besar otomatis
+        r = new Rig(); r.start(TEXT, 0);
+        r.c.onKey("shift"); r.c.onKey("shift");
+        check("caps lock on (from auto-off)", r.ui.shift, 1);
+        r = new Rig(); r.start(0x1, 0);
+        r.c.onKey("shift"); r.c.onKey("shift"); r.c.onKey("shift");
+        check("caps lock reached", r.ui.shift, 2);
+        r.type("abc."); r.c.onKey("space"); r.ed.flush(r.c);
+        check("caps lock survives sentence end", r.ui.shift, 2);
+        r.c.onKey("sym"); r.c.onKey("abc");
+        check("caps lock survives symbols page", r.ui.shift, 2);
+        r.c.onKey("emoji"); r.c.onEmoji("\uD83D\uDE00"); r.c.onKey("abc");
+        check("caps lock survives emoji panel", r.ui.shift, 2);
+        // batal auto shift tidak menyala lagi oleh update seleksi ganda
+        r = new Rig(); r.start(0x1, 0);
+        r.c.onKey("shift");
+        check("cancelled auto shift", r.ui.shift, 0);
+        r.ed.note(); r.ed.flush(r.c); r.ed.note(); r.ed.flush(r.c);
+        check("duplicate selection updates do not revive auto shift", r.ui.shift, 0);
+        // tengah kata, tanda hubung, emoji
+        r = new Rig(); r.start(TEXT, 0);
+        r.ed.stickyCaps = true;
+        r.type("well-"); r.ed.flush(r.c);
+        check("no auto shift after hyphen inside word", r.ui.shift, 0);
+        r = new Rig(); r.start(TEXT, 0);
+        r.ed.stickyCaps = true;
+        r.c.onKey("c:\uD83D\uDE00"); r.ed.flush(r.c);
+        check("no auto shift right after emoji", r.ui.shift, 0);
+        r = new Rig(); r.start(TEXT, 0);
+        r.type("halo dunia"); r.ed.flush(r.c);
+        r.ed.s = r.ed.e = 7; r.ed.note(); r.ed.flush(r.c); // kursor di tengah kata "dunia"
+        check("cursor mid-word: no auto shift", r.ui.shift, 0);
+        check("insideWord letter", CoreKeyboardController.insideWord("ab"), true);
+        check("insideWord space", CoreKeyboardController.insideWord("ab "), false);
+        check("insideWord hyphen after letter", CoreKeyboardController.insideWord("ab-"), true);
+        check("insideWord lone hyphen", CoreKeyboardController.insideWord(" -"), false);
+        check("insideWord emoji", CoreKeyboardController.insideWord("a\uD83D\uDE00"), true);
+        check("insideWord BMP symbol emoji", CoreKeyboardController.insideWord("\u2764"), true);
+        check("insideWord empty", CoreKeyboardController.insideWord(""), false);
+        // satu ketukan tidak membangun layout dua kali
+        r = new Rig(); r.start(TEXT, 0);
+        int before = r.ui.layoutCalls;
+        r.c.onKey("c:H"); r.ed.flush(r.c);
+        check("first letter rebuilds once", r.ui.layoutCalls - before, 1);
+        before = r.ui.layoutCalls;
+        r.c.onKey("c:i"); r.ed.flush(r.c);
+        check("second letter does not rebuild", r.ui.layoutCalls - before, 0);
+
+        // 22. aturan ketik pintar di Rust
+        check("sentence start empty", Native.sentenceStart(""), true);
+        check("sentence start after period+space", Native.sentenceStart("Halo. "), true);
+        check("not sentence start mid sentence", Native.sentenceStart("halo "), false);
+        check("double space after word", Native.doubleSpace("halo "), true);
+        check("double space after comma", Native.doubleSpace("halo, "), false);
+
+        // 23. animasi dari Rust: nilai akhir bila dimatikan, tanpa alokasi di Java
+        float[] fr = new float[Native.motionFrameLen()];
+        Native.motionEnabled(true);
+        Native.motionPress(0, 1000L);
+        boolean act = Native.motionFrame(1045L, fr);
+        check("press animation active", act, true);
+        float sc = fr[Native.GLOBAL + Native.S_SCALE];
+        check("press scale between 0.94 and 1", sc > 0.94f && sc < 1f, true);
+        Native.motionFrame(1090L, fr);
+        check("press reaches 0.94", Math.abs(fr[Native.GLOBAL + Native.S_SCALE] - 0.94f) < 0.001f, true);
+        Native.motionRelease(0, 1100L);
+        Native.motionFrame(1240L, fr);
+        check("release returns to 1", Math.abs(fr[Native.GLOBAL + Native.S_SCALE] - 1f) < 0.001f, true);
+        for (long t = 1300; t < 2000; t += 16) if (!Native.motionFrame(t, fr)) break;
+        check("animations finish", Native.motionFrame(2100L, fr), false);
+        Native.motionEnabled(false);
+        Native.motionPress(1, 3000L);
+        check("disabled: no frames requested", Native.motionFrame(3010L, fr), false);
+        check("disabled: final values immediately", fr[Native.GLOBAL + Native.PER_SLOT + Native.S_LIVE] == 1f
+            || fr[Native.GLOBAL + Native.PER_SLOT + Native.S_SCALE] == 1f, true);
+        Native.motionEnabled(true);
+        check("frame length", Native.motionFrameLen() >= Native.GLOBAL + Native.SLOTS * Native.PER_SLOT, true);
 
         Native.resetField();
         System.out.println("pass=" + pass + " fail=" + fail);

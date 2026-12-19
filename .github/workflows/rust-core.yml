@@ -5,10 +5,12 @@ on:
     branches: [ main, master ]
     paths:
       - 'rust/yinlin-core/**'
+      - 'app/src/main/java/**'
       - '.github/workflows/rust-core.yml'
   pull_request:
     paths:
       - 'rust/yinlin-core/**'
+      - 'app/src/main/java/**'
       - '.github/workflows/rust-core.yml'
   workflow_dispatch:
 
@@ -57,7 +59,7 @@ jobs:
           fi
           test -f "$jar"
           echo "ANDROID_JAR=$jar" >> "$GITHUB_ENV"
-      - name: Kompilasi Java + SelfTest (109 pemeriksaan)
+      - name: Salin Java dari app ke folder sementara, kompilasi, SelfTest (218 pemeriksaan)
         run: bash android/run-selftest.sh
 
   android:

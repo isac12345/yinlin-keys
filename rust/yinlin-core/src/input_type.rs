@@ -1,6 +1,6 @@
 //! Membaca Android InputType dan menentukan kebijakan (privasi, saran, layout).
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FieldKind {
     None,
     Text,
@@ -70,6 +70,8 @@ pub struct Policy {
     pub learn: bool,
     pub clipboard_chip: bool,
     pub autocap: bool,
+    /// Ketik pintar: kapital awal kalimat dan spasi ganda jadi titik (kolom teks biasa, bukan NO_SUGGESTIONS).
+    pub smart: bool,
     /// Kolom angka boleh negatif (tombol minus).
     pub signed: bool,
 }
@@ -88,17 +90,19 @@ impl Policy {
             learn: is_text && suggestions,
             clipboard_chip: !private && kind != FieldKind::None,
             autocap: is_text && t & TEXT_FLAG_CAP_ANY != 0,
+            smart: is_text && !no_sugg,
             signed: (t & CLASS_MASK) == 2 && t & NUMBER_FLAG_SIGNED != 0,
         }
     }
 
-    /// Bitflag untuk JNI: private=1, suggestions=2, learn=4, clipboard=8, autocap=16.
+    /// Bitflag untuk JNI: private=1, suggestions=2, learn=4, clipboard=8, autocap=16, smart=32.
     pub fn bits(&self) -> i32 {
         (self.private as i32)
             | (self.suggestions as i32) << 1
             | (self.learn as i32) << 2
             | (self.clipboard_chip as i32) << 3
             | (self.autocap as i32) << 4
+            | (self.smart as i32) << 5
     }
 }
 
@@ -147,6 +151,19 @@ mod tests {
         assert!(Policy::from_android(0x2 | 0x1000).signed);
         assert!(!Policy::from_android(0x2).signed);
         assert!(!Policy::from_android(0x1 | 0x1000).signed);
+    }
+
+    #[test]
+    fn smart_typing_only_in_plain_text_fields() {
+        assert!(Policy::from_android(0x1).smart);
+        assert!(Policy::from_android(0x1 | 0x20000).smart, "multiline");
+        assert!(!Policy::from_android(0x1 | 0x80000).smart, "NO_SUGGESTIONS");
+        for t in [0x1 | 0x10, 0x1 | 0x20, 0x1 | 0x80, 0x1 | 0xB0, 0x2, 0x2 | 0x2000, 0x3, 0x4, 0] {
+            assert!(!Policy::from_android(t).smart, "{t:#x}");
+        }
+        assert_eq!(Policy::from_android(0x1).bits() & 32, 32);
+        assert_eq!(Policy::from_android(0x1 | 0x80).bits() & 32, 0);
+        assert_eq!(Policy::from_android(0x1 | 0x4000).bits(), 2 | 4 | 8 | 16 | 32);
     }
 
     #[test]

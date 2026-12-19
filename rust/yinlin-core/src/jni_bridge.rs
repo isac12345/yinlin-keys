@@ -46,21 +46,21 @@ pub extern "system" fn Java_com_yinlin_keys_Native_nativePolicy(_env: JNIEnv, _c
     guard(FAIL_SAFE_POLICY, || engine().policy(input_type).bits())
 }
 
+/// page: 0 = huruf/jenis kolom, 1 = simbol, 2 = panel emoji (lihat `crate::PAGE_*`). Hasil di-cache di Rust.
 #[no_mangle]
 pub extern "system" fn Java_com_yinlin_keys_Native_nativeLayout(
     mut env: JNIEnv,
     _c: JClass,
     input_type: jint,
-    symbols: jboolean,
+    page: jint,
     shift: jboolean,
     landscape: jboolean,
     one_hand: jint,
 ) -> jstring {
     guard(std::ptr::null_mut(), || {
-        let w = engine()
-            .layout(input_type, symbols != 0, shift != 0, landscape != 0, hand(one_hand))
-            .to_wire();
-        out(&mut env, &w)
+        let mut e = engine();
+        let w = e.layout_wire(input_type, page, shift != 0, landscape != 0, hand(one_hand));
+        out(&mut env, w)
     })
 }
 
@@ -128,6 +128,63 @@ pub extern "system" fn Java_com_yinlin_keys_Native_nativeEmoji(
         let q = read(&mut env, &query);
         let v = engine().emoji.search(&q, max.clamp(0, 50) as usize);
         out(&mut env, &v.join("\n"))
+    })
+}
+
+/// Isi satu tab emoji (0 = Populer, 1..9 = kategori), dipisah baris baru.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeEmojiCategory(mut env: JNIEnv, _c: JClass, idx: jint) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let v = engine().emoji.category(idx.max(0) as usize);
+        out(&mut env, &v.join("\n"))
+    })
+}
+
+/// Catat emoji yang baru disisipkan ke riwayat (terbaru di depan, maks. 24).
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeEmojiUse(mut env: JNIEnv, _c: JClass, emoji: JString) {
+    guard((), || {
+        let e = read(&mut env, &emoji);
+        engine().recent.push(&e);
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeEmojiRecent(mut env: JNIEnv, _c: JClass) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let s = engine().recent.export();
+        out(&mut env, &s)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeEmojiRecentImport(mut env: JNIEnv, _c: JClass, data: JString) {
+    guard((), || {
+        let d = read(&mut env, &data);
+        let mut e = engine();
+        let Engine { recent, emoji, .. } = &mut *e;
+        recent.import(&d, emoji);
+    })
+}
+
+/// Aturan ketik pintar: True bila huruf berikutnya membuka kalimat (teks sebelum kursor).
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeSentenceStart(mut env: JNIEnv, _c: JClass, before: JString) -> jboolean {
+    guard(0, || crate::smart::sentence_start(&read(&mut env, &before)) as jboolean)
+}
+
+/// True bila ketukan spasi sekarang harus menjadi ". " (teks sebelum kursor, berakhir spasi).
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeDoubleSpace(mut env: JNIEnv, _c: JClass, before: JString) -> jboolean {
+    guard(0, || crate::smart::double_space_period(&read(&mut env, &before)) as jboolean)
+}
+
+/// Warna turunan state tombol: key_pressed,special_pressed,on_accent,accent_pressed,hint.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativePaletteExt(mut env: JNIEnv, _c: JClass, theme: jint) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let s = Theme::from_index(theme).palette().derived().to_wire();
+        out(&mut env, &s)
     })
 }
 
@@ -241,4 +298,92 @@ pub extern "system" fn Java_com_yinlin_keys_Native_nativeClipDone(_env: JNIEnv, 
 #[no_mangle]
 pub extern "system" fn Java_com_yinlin_keys_Native_nativeMigrateTheme(_env: JNIEnv, _c: JClass, legacy_bg: jint) -> jint {
     guard(0, || Theme::from_legacy_background(legacy_bg as u32).index())
+}
+
+// ---------- Animasi (motion.rs): state dan kurva di Rust, Java hanya menggambar ----------
+use crate::motion::{Motion, FRAME_LEN};
+use jni::objects::JFloatArray;
+
+fn motion() -> MutexGuard<'static, Motion> {
+    static M: OnceLock<Mutex<Motion>> = OnceLock::new();
+    M.get_or_init(|| Mutex::new(Motion::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+fn ms(t: jlong) -> u64 {
+    t.max(0) as u64
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionEnabled(_env: JNIEnv, _c: JClass, on: jboolean) {
+    guard((), || motion().set_enabled(on != 0))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionPress(_env: JNIEnv, _c: JClass, slot: jint, now: jlong) {
+    guard((), || motion().press(slot.max(0) as usize, ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionRelease(_env: JNIEnv, _c: JClass, slot: jint, now: jlong) {
+    guard((), || motion().release(slot.max(0) as usize, ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionPopup(_env: JNIEnv, _c: JClass, open: jboolean, now: jlong) {
+    guard((), || motion().popup(open != 0, ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionSuggest(_env: JNIEnv, _c: JClass, now: jlong) {
+    guard((), || motion().suggestions_changed(ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionEmoji(_env: JNIEnv, _c: JClass, open: jboolean, now: jlong) {
+    guard((), || motion().emoji_panel(open != 0, ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionTheme(_env: JNIEnv, _c: JClass, now: jlong) {
+    guard((), || motion().theme_changed(ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionFling(_env: JNIEnv, _c: JClass, velocity: jfloat, now: jlong) {
+    guard((), || motion().fling_start(velocity, ms(now)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionFlingStop(_env: JNIEnv, _c: JClass) {
+    guard((), || motion().fling_stop())
+}
+
+/// Mengisi `out` (panjang >= FRAME_LEN) untuk waktu `now`; True bila masih ada animasi berjalan.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionFrame(
+    env: JNIEnv,
+    _c: JClass,
+    now: jlong,
+    out: JFloatArray,
+) -> jboolean {
+    guard(0, || {
+        let len = env.get_array_length(&out).unwrap_or(0).max(0) as usize;
+        if len < FRAME_LEN {
+            return 0;
+        }
+        let mut buf = [0f32; FRAME_LEN];
+        let active = motion().frame(ms(now), &mut buf);
+        if env.set_float_array_region(&out, 0, &buf).is_err() {
+            return 0;
+        }
+        active as jboolean
+    })
+}
+
+/// Panjang array frame, supaya Java tidak menebak konstanta Rust.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionFrameLen(_env: JNIEnv, _c: JClass) -> jint {
+    FRAME_LEN as jint
 }

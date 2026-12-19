@@ -96,6 +96,80 @@ impl Palette {
     }
 }
 
+/// Opasitas lapisan sentuhan pada tombol yang ditekan (warna teks di atas warna tombol).
+pub const PRESS_ALPHA: u32 = 0x33;
+/// Opasitas teks sekunder (petunjuk long-press, label spasi, placeholder).
+pub const HINT_ALPHA: u32 = 0xD8;
+/// Opasitas tombol di atas wallpaper Yinlin (wallpaper tetap terlihat di sela tombol).
+pub const WALL_KEY_ALPHA: u32 = 0xB0;
+/// Lapisan gelap di atas gambar Yinlin (harus sama dengan Java: 0x780A0512).
+pub const WALL_OVERLAY: u32 = 0x0A0512;
+pub const WALL_OVERLAY_ALPHA: u32 = 0x78;
+/// Scrim tambahan di atas strip (saran/teks mode privat) pada tema Yinlin, warna sama dengan `WALL_OVERLAY`.
+/// Teks strip tidak punya latar tombol, jadi kontrasnya dijamin lewat scrim ini.
+pub const STRIP_SCRIM_ALPHA: u32 = 0xB0;
+
+/// Campur `top` di atas `bottom` dengan opasitas `alpha` (0..255); hasil opak.
+pub fn blend(top: u32, bottom: u32, alpha: u32) -> u32 {
+    let mix = |sh: u32| {
+        let t = (top >> sh) & 0xFF;
+        let b = (bottom >> sh) & 0xFF;
+        (t * alpha + b * (255 - alpha) + 127) / 255
+    };
+    0xFF00_0000 | (mix(16) << 16) | (mix(8) << 8) | mix(0)
+}
+
+/// Hitam atau putih, mana yang lebih kontras terhadap `bg` (sama dengan `onColor` di Java).
+pub fn on_color(bg: u32) -> u32 {
+    if contrast(0xFFFF_FFFF, bg) >= contrast(0xFF00_0000, bg) { 0xFFFF_FFFF } else { 0xFF00_0000 }
+}
+
+/// Piksel gambar Yinlin paling terang yang mungkin berada di belakang tombol: putih murni setelah lapisan gelap.
+pub fn worst_wallpaper() -> u32 {
+    blend(0xFF00_0000 | WALL_OVERLAY, 0xFFFF_FFFF, WALL_OVERLAY_ALPHA)
+}
+
+/// Latar paling terang yang mungkin berada di belakang teks strip pada tema Yinlin.
+pub fn worst_strip_background() -> u32 {
+    blend(0xFF00_0000 | WALL_OVERLAY, worst_wallpaper(), STRIP_SCRIM_ALPHA)
+}
+
+/// Warna turunan untuk state tombol; dihitung di sini agar kontrasnya teruji untuk tiap tema.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Derived {
+    pub key_pressed: u32,
+    pub special_pressed: u32,
+    pub on_accent: u32,
+    pub accent_pressed: u32,
+    pub hint: u32,
+}
+
+impl Palette {
+    pub fn derived(&self) -> Derived {
+        let on_accent = on_color(self.accent);
+        // Tombol aksen ditekan bergeser menjauhi warna labelnya (gelap bila label putih, terang bila label hitam),
+        // sehingga kontras label justru naik, tidak turun.
+        let away = if on_accent == 0xFFFF_FFFF { 0xFF00_0000 } else { 0xFFFF_FFFF };
+        Derived {
+            key_pressed: blend(self.text, self.key, PRESS_ALPHA),
+            special_pressed: blend(self.text, self.key_special, PRESS_ALPHA),
+            on_accent,
+            accent_pressed: blend(away, self.accent, PRESS_ALPHA),
+            hint: blend(self.text, self.key, HINT_ALPHA),
+        }
+    }
+}
+
+impl Derived {
+    pub fn to_wire(&self) -> String {
+        [self.key_pressed, self.special_pressed, self.on_accent, self.accent_pressed, self.hint]
+            .iter()
+            .map(|c| format!("#{:08X}", c))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+}
+
 fn lin(c: u32) -> f64 {
     let v = c as f64 / 255.0;
     if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
@@ -122,6 +196,80 @@ mod tests {
             assert!(contrast(p.text, p.key) >= 7.0, "{t:?} key");
             assert!(contrast(p.text, p.key_special) >= 4.5, "{t:?} special");
             assert!(contrast(p.text, p.background) >= 7.0, "{t:?} bg");
+        }
+    }
+
+    const ALL: [Theme; 4] = [Theme::Light, Theme::Dark, Theme::Amoled, Theme::Yinlin];
+
+    #[test]
+    fn blend_and_on_color_basics() {
+        assert_eq!(blend(0xFF000000, 0xFFFFFFFF, 0), 0xFFFFFFFF);
+        assert_eq!(blend(0xFF000000, 0xFFFFFFFF, 255), 0xFF000000);
+        assert_eq!(blend(0xFFFF0000, 0xFF0000FF, 128) >> 24, 0xFF);
+        assert_eq!(on_color(0xFF000000), 0xFFFFFFFF);
+        assert_eq!(on_color(0xFFFFFFFF), 0xFF000000);
+    }
+
+    #[test]
+    fn pressed_states_keep_text_readable() {
+        for t in ALL {
+            let p = t.palette();
+            let d = p.derived();
+            assert!(contrast(p.text, d.key_pressed) >= 4.5, "{t:?} key ditekan {:.2}", contrast(p.text, d.key_pressed));
+            assert!(contrast(p.text, d.special_pressed) >= 4.5, "{t:?} tombol khusus ditekan");
+        }
+    }
+
+    #[test]
+    fn accent_states_keep_label_readable() {
+        for t in ALL {
+            let p = t.palette();
+            let d = p.derived();
+            assert!(contrast(d.on_accent, p.accent) >= 4.5, "{t:?} aksen {:.2}", contrast(d.on_accent, p.accent));
+            assert!(contrast(d.on_accent, d.accent_pressed) >= 4.5, "{t:?} aksen ditekan");
+            // Garis aksen pada tombol Shift (tombol khusus) dan tombol biasa: komponen non-teks, minimal 3:1.
+            assert!(contrast(p.accent, p.key_special) >= 3.0, "{t:?} garis di tombol khusus");
+            assert!(contrast(p.accent, p.key) >= 3.0, "{t:?} garis di tombol");
+        }
+    }
+
+    #[test]
+    fn secondary_text_readable_on_every_surface() {
+        for t in ALL {
+            let p = t.palette();
+            let d = p.derived();
+            for (name, surface) in [("tombol", p.key), ("tombol khusus", p.key_special), ("latar", p.background)] {
+                assert!(contrast(d.hint, surface) >= 4.5, "{t:?} petunjuk di {name}: {:.2}", contrast(d.hint, surface));
+            }
+            assert!(contrast(d.hint, d.key_pressed) >= 4.5, "{t:?} petunjuk di tombol ditekan");
+        }
+    }
+
+    #[test]
+    fn yinlin_keys_readable_over_brightest_possible_wallpaper() {
+        let p = Theme::Yinlin.palette();
+        let d = p.derived();
+        let wall = worst_wallpaper();
+        let key = blend(p.key, wall, WALL_KEY_ALPHA);
+        let special = blend(p.key_special, wall, WALL_KEY_ALPHA);
+        assert!(contrast(p.text, key) >= 7.0, "key di atas wallpaper {:.2}", contrast(p.text, key));
+        assert!(contrast(p.text, special) >= 4.5, "tombol khusus di atas wallpaper {:.2}", contrast(p.text, special));
+        assert!(contrast(p.text, blend(p.text, key, PRESS_ALPHA)) >= 4.5, "ditekan di atas wallpaper");
+        assert!(contrast(d.hint, key) >= 4.5, "petunjuk di atas wallpaper {:.2}", contrast(d.hint, key));
+        assert!(contrast(d.hint, special) >= 4.5, "petunjuk khusus di atas wallpaper {:.2}", contrast(d.hint, special));
+        // Teks strip/mode privat tidak punya latar tombol: dijamin oleh scrim strip.
+        let strip = worst_strip_background();
+        assert!(contrast(p.text, strip) >= 7.0, "teks strip {:.2}", contrast(p.text, strip));
+        assert!(contrast(d.hint, strip) >= 4.5, "petunjuk strip {:.2}", contrast(d.hint, strip));
+        assert!(contrast(p.accent, strip) >= 4.5, "aksen di strip {:.2}", contrast(p.accent, strip));
+    }
+
+    #[test]
+    fn derived_wire_has_five_hex_colors() {
+        for t in ALL {
+            let w = t.palette().derived().to_wire();
+            assert_eq!(w.split(',').count(), 5);
+            assert!(w.split(',').all(|c| c.len() == 9 && c.starts_with("#FF")));
         }
     }
 

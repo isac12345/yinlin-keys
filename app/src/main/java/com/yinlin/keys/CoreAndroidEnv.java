@@ -13,6 +13,7 @@ import android.os.Looper;
 public final class CoreAndroidEnv implements CoreKeyboardController.Env {
     private static final String PREFS = "yinlin_keys";
     private static final String KEY_LEARNED = "learned";
+    private static final String KEY_EMOJI = "emoji_recent";
 
     private final Context ctx;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -26,6 +27,16 @@ public final class CoreAndroidEnv implements CoreKeyboardController.Env {
     @Override public void saveLearned(String data) {
         SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         if (data == null || data.isEmpty()) e.remove(KEY_LEARNED); else e.putString(KEY_LEARNED, data);
+        e.apply();
+    }
+
+    @Override public String loadEmojiRecent() {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_EMOJI, "");
+    }
+
+    @Override public void saveEmojiRecent(String data) {
+        SharedPreferences.Editor e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        if (data == null || data.isEmpty()) e.remove(KEY_EMOJI); else e.putString(KEY_EMOJI, data);
         e.apply();
     }
 

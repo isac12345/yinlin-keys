@@ -183,13 +183,7 @@ public class SettingsActivity extends Activity {
 
     private void reloadPreview() {
         if (ctl == null || kv == null) return;
-        ctl.setTheme(P.theme());
-        kv.setWallpaperRes(P.theme() == 3 ? R.drawable.yinlin_bg : 0);
-        ctl.setOneHand(P.one());
-        ctl.setSuggestionsEnabled(P.sug());
-        kv.setHapticEnabled(P.haptic());
-        kv.setSoundEnabled(P.sound());
-        kv.setVibrationMs(P.vibMs());
+        P.applyTo(ctl, kv, R.drawable.yinlin_bg);
         kv.invalidate();
     }
 
@@ -254,7 +248,7 @@ public class SettingsActivity extends Activity {
         // preview
         head(root, "Coba ketik di sini");
         et = new EditText(this);
-        et.setHint("Ketik pakai preview di bawah…");
+        et.setHint("Ketik pakai preview di bawah...");
         et.setHintTextColor(SUB);
         et.setTextColor(TXT);
         et.setTextSize(16);
@@ -305,6 +299,30 @@ public class SettingsActivity extends Activity {
                 setB("sug", v == 1);
             }
         });
+        sw(root, "Huruf besar otomatis", P.cap(), new Cb() {
+            @Override
+            public void on(int v) {
+                setB("cap", v == 1);
+            }
+        });
+        sw(root, "Dua spasi jadi titik", P.dot(), new Cb() {
+            @Override
+            public void on(int v) {
+                setB("dot", v == 1);
+            }
+        });
+        sw(root, "Popup tekan lama", P.popup(), new Cb() {
+            @Override
+            public void on(int v) {
+                setB("popup", v == 1);
+            }
+        });
+        sw(root, "Petunjuk di tombol", P.hint(), new Cb() {
+            @Override
+            public void on(int v) {
+                setB("hint", v == 1);
+            }
+        });
         sw(root, "Getar", P.haptic(), new Cb() {
             @Override
             public void on(int v) {
@@ -351,7 +369,7 @@ public class SettingsActivity extends Activity {
                 recreate();
             }
         }), lp(20));
-        TextView note = txt("Tips: ketuk shift dua kali untuk caps lock, geser di spasi untuk memindah kursor, tombol ... membuka alat teks, tombol emoji ada di baris bawah.", 12, SUB);
+        TextView note = txt("Tips: ketuk shift dua kali untuk caps lock, geser di spasi untuk memindah kursor, tombol ... membuka alat teks, tahan tombol untuk karakter lain (mis. tahan titik untuk .com), tombol emoji ada di baris bawah.", 12, SUB);
         root.addView(note, lp(14));
     }
 }

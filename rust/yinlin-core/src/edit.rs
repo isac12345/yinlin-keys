@@ -168,13 +168,13 @@ mod tests {
     #[test]
     fn positions_are_utf16_units() {
         let mut u = UndoStack::default();
-        u.record(ins(0, "😀")); // 2 unit UTF-16
+        u.record(ins(0, "\u{1F600}")); // 2 unit UTF-16
         u.record(ins(2, "a")); // lanjutan tepat setelah emoji -> digabung
         u.record(ins(3, " "));
         u.record(ins(4, "b"));
         assert_eq!(u.undo(), Some(Edit::Delete { pos: 4, text: "b".into() }));
         assert_eq!(u.undo(), Some(Edit::Delete { pos: 3, text: " ".into() }));
-        assert_eq!(u.undo(), Some(Edit::Delete { pos: 0, text: "😀a".into() }));
+        assert_eq!(u.undo(), Some(Edit::Delete { pos: 0, text: "\u{1F600}a".into() }));
     }
 
     #[test]
@@ -182,7 +182,7 @@ mod tests {
         // Jika pos dihitung per karakter (salah) maka 1 != 2 dan tidak akan gabung;
         // di UTF-16 pos benar = 2 sehingga gabung. Posisi 1 sengaja tidak digabung.
         let mut u = UndoStack::default();
-        u.record(ins(0, "😀"));
+        u.record(ins(0, "\u{1F600}"));
         u.record(ins(1, "a"));
         assert_eq!(u.undo(), Some(Edit::Delete { pos: 1, text: "a".into() }));
     }

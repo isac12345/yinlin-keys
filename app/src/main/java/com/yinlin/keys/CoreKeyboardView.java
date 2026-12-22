@@ -563,7 +563,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             System.arraycopy(palette, 0, prevPalette, 0, 5);
             System.arraycopy(ext, 0, prevExt, 0, 5);
             drawnOnce = true;
-            if (yinlin && wall == null) { wallFrom = 0f; wallTo = 0f; }
+            if (artOn && wall == null) { wallFrom = 0f; wallTo = 0f; }
         }
         if (fresh && frame[Native.G_FLING_DY] != 0f && emojiState == CoreKeyboardController.EMOJI_PANEL) {
             applyFling(frame[Native.G_FLING_DY]);

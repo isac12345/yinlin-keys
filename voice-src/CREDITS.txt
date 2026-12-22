@@ -1,0 +1,10 @@
+Yinlin Japanese voice lines (fan assets).
+
+Character: Yinlin (吟霖) from Wuthering Waves (Kuro Games).
+Source: Wuthering Waves Wiki, Yinlin/Voicelines/Japanese
+https://wutheringwaves.fandom.com/wiki/Yinlin/Voicelines/Japanese
+
+Files are ogg vorbis. Credit Kuro Games / Wuthering Waves in the app (Settings > About).
+Use these for app action sounds and theme voices in Yinlin Keys.
+Do NOT use Suoming voice files from the Smollming project; different character.
+Keep typing click sound unchanged.

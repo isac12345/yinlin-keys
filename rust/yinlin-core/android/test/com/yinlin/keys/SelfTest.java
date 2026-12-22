@@ -461,8 +461,8 @@ public class SelfTest {
         check("grid starts below tabs", gp.panelT >= gp.stripHeight, true);
         check("emoji cell at least 44dp-ish", gp.emojiCell >= 44f * 3f * 0.9f && gp.emojiCols >= 5, true);
         check("emojiAt first cell", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, 0f, 100), 0);
-        check("emojiAt second row", gp.emojiAt(gp.panelL + 2, gp.panelT + gp.emojiCell + 2, 0f, 100), gp.emojiCols);
-        check("emojiAt scrolled", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, gp.emojiCell, 100), gp.emojiCols);
+        check("emojiAt second row", gp.emojiAt(gp.panelL + 2, gp.panelT + gp.emojiCellH + 2, 0f, 100), gp.emojiCols);
+        check("emojiAt scrolled", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, gp.emojiCellH, 100), gp.emojiCols);
         check("emojiAt past end", gp.emojiAt(gp.panelL + 2, gp.panelT + 2, 0f, 0), -1);
         check("emojiAt outside", gp.emojiAt(gp.panelL + 2, gp.panelB + 2, 0f, 100), -1);
         check("max scroll zero when it fits", gp.emojiMaxScroll(3), 0f);

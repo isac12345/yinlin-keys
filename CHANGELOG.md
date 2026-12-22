@@ -15,7 +15,9 @@
 - Larger offline Indonesian and English word list.
 
 ### Changed
-- Redesigned settings screen and keyboard styling, with light animations.
+- Redesigned settings screen with Home, Look, Layout, Typing and More tabs, and light animations.
+- App text is now English.
+- Emoji panel shows larger emoji in whole rows.
 
 ## 2.1
 - Fixed caps lock sticking on.

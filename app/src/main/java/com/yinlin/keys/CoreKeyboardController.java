@@ -543,12 +543,12 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
     private String enterLabel() {
         if ((imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) return null;
         switch (imeOptions & EditorInfo.IME_MASK_ACTION) {
-            case EditorInfo.IME_ACTION_GO: return "Buka";
-            case EditorInfo.IME_ACTION_SEARCH: return "Cari";
-            case EditorInfo.IME_ACTION_SEND: return "Kirim";
-            case EditorInfo.IME_ACTION_NEXT: return "Lanjut";
-            case EditorInfo.IME_ACTION_DONE: return "Selesai";
-            case EditorInfo.IME_ACTION_PREVIOUS: return "Kembali";
+            case EditorInfo.IME_ACTION_GO: return "Go";
+            case EditorInfo.IME_ACTION_SEARCH: return "Search";
+            case EditorInfo.IME_ACTION_SEND: return "Send";
+            case EditorInfo.IME_ACTION_NEXT: return "Next";
+            case EditorInfo.IME_ACTION_DONE: return "Done";
+            case EditorInfo.IME_ACTION_PREVIOUS: return "Back";
             default: return null;
         }
     }

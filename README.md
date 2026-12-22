@@ -36,7 +36,6 @@ Android 5+ - no ads - no internet
 
 ## Limitations
 
-- The app's own text is in Indonesian.
 - Twemoji applies to the keyboard panel only (Android 8+); other apps draw emoji with their own font.
   Emoji newer than the bundled font are hidden.
 - Not tested on every device.

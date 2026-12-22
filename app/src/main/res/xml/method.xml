@@ -4,5 +4,5 @@
     <subtype
         android:imeSubtypeLocale="id_ID"
         android:imeSubtypeMode="keyboard"
-        android:label="Indonesia" />
+        android:label="Indonesian" />
 </input-method>

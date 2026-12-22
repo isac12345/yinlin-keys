@@ -305,7 +305,7 @@ fn alpha(field: FieldKind, shift: bool) -> Vec<Vec<Key>> {
 /// Panel emoji: baris bawah saja (ABC, Cari, spasi 50%, hapus). Grid emoji ada di view.
 fn emoji_panel() -> Vec<Vec<Key>> {
     vec![with_space(
-        vec![kw("ABC", Action::ToAlpha, 14), kw("Cari", Action::EmojiSearch, 16), kw(L_BKSP, Action::Backspace, 20)],
+        vec![kw("ABC", Action::ToAlpha, 14), kw("Search", Action::EmojiSearch, 16), kw(L_BKSP, Action::Backspace, 20)],
         2,
     )]
 }

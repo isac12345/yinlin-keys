@@ -73,17 +73,17 @@ final class ClipPanel extends LinearLayout {
         LinearLayout head = new LinearLayout(getContext());
         head.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(getContext());
-        title.setText("Riwayat salin");
+        title.setText("Clipboard history");
         title.setTextSize(15);
         title.setTextColor(palette[4]);
         title.setPadding(dp(6), 0, 0, 0);
         head.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(button("Kosongkan", "Kosongkan riwayat", new OnClickListener() {
+        head.addView(button("Clear", "Clear history", new OnClickListener() {
             @Override public void onClick(View v) {
                 op(Native.CLIP_CLEAR, 0);
             }
         }));
-        head.addView(button("Tutup", "Tutup riwayat salin", new OnClickListener() {
+        head.addView(button("Close", "Close clipboard history", new OnClickListener() {
             @Override public void onClick(View v) {
                 host.close();
             }
@@ -100,7 +100,7 @@ final class ClipPanel extends LinearLayout {
         }
         if (shown == 0) {
             TextView empty = new TextView(getContext());
-            empty.setText("Belum ada. Teks yang kamu salin muncul di sini selama satu jam; yang disematkan tetap ada.");
+            empty.setText("Nothing yet. Copied text stays here for one hour; pinned items are kept.");
             empty.setTextSize(13);
             empty.setTextColor(palette[3]);
             empty.setPadding(dp(8), dp(16), dp(8), dp(16));
@@ -126,12 +126,12 @@ final class ClipPanel extends LinearLayout {
             }
         });
         row.addView(t, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(button(pinned ? "\u2605" : "\u2606", pinned ? "Lepas sematan" : "Sematkan", new OnClickListener() {
+        row.addView(button(pinned ? "\u2605" : "\u2606", pinned ? "Unpin" : "Pin", new OnClickListener() {
             @Override public void onClick(View v) {
                 op(Native.CLIP_PIN, index);
             }
         }));
-        row.addView(button("\u2715", "Hapus dari riwayat", new OnClickListener() {
+        row.addView(button("\u2715", "Remove from history", new OnClickListener() {
             @Override public void onClick(View v) {
                 op(Native.CLIP_REMOVE, index);
             }

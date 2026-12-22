@@ -51,7 +51,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     private static final long REPEAT_DELAY_MS = 400;
     private static final long REPEAT_INTERVAL_MS = 50;
-    private static final String[] TOOL_LABELS = {"Undo", "Redo", "Semua", "Salin", "Potong", "Tempel", "Riwayat"};
+    private static final String[] TOOL_LABELS = {"Undo", "Redo", "All", "Copy", "Cut", "Paste", "Clips"};
     private static final int MAX_TRAIL = 256;
     private static final String SPACE_LABEL = "ID \u00B7 EN";
     /** Ikon tab emoji: Populer, Wajah, Orang, Hewan/Alam, Makanan, Aktivitas, Perjalanan, Benda, Simbol, Bendera. */
@@ -781,7 +781,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     private String fitQuery(float maxW) {
         text.setTextSize(dp(14));
-        String s = emojiQuery.isEmpty() ? "cari emoji" : emojiQuery;
+        String s = emojiQuery.isEmpty() ? "search emoji" : emojiQuery;
         boolean empty = emojiQuery.isEmpty();
         while (s.length() > 1 && text.measureText(s) > maxW) {
             s = empty ? s.substring(0, s.length() - 1) : s.substring(1);
@@ -805,11 +805,11 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             text.setColor(shown[3]);
             text.setTextSize(dp(14));
             text.getFontMetrics(fm);
-            c.drawText("Mode privat", cx + dp(18), cy - (fm.ascent + fm.descent) / 2f - dp(6), text);
+            c.drawText("Private mode", cx + dp(18), cy - (fm.ascent + fm.descent) / 2f - dp(6), text);
             text.setTextSize(dp(11));
             text.setColor(shownExt[4]);
             text.getFontMetrics(fm);
-            c.drawText("tanpa saran \u00B7 tanpa riwayat \u00B7 tanpa clipboard", cx + dp(18),
+            c.drawText("no suggestions \u00B7 no history \u00B7 no clipboard", cx + dp(18),
                     cy - (fm.ascent + fm.descent) / 2f + dp(9), text);
             text.setTextAlign(Paint.Align.CENTER);
             return;
@@ -934,14 +934,15 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         // Grid emoji, hanya baris yang terlihat.
         String[] items = curItems();
         float cs = geom.emojiCell;
+        float ch = geom.emojiCellH;
         int cols = geom.emojiCols;
-        if (items.length > 0 && cs > 0f) {
+        if (items.length > 0 && cs > 0f && ch > 0f) {
             c.save();
             c.clipRect(geom.panelL, geom.panelT, geom.panelR, geom.panelB);
-            int first = Math.max(0, (int) Math.floor(scrollY / cs));
+            int first = Math.max(0, (int) Math.floor(scrollY / ch));
             int last = Math.min(geom.emojiRows(items.length) - 1,
-                    (int) Math.floor((scrollY + (geom.panelB - geom.panelT)) / cs));
-            text.setTextSize(dp(27));
+                    (int) Math.floor((scrollY + (geom.panelB - geom.panelT)) / ch));
+            text.setTextSize(Math.min(cs, ch) * 0.64f);
             text.setColor(scaleAlpha(0xFFFFFFFF, e));
             if (emojiFace != null) text.setTypeface(emojiFace);
             for (int r = first; r <= last; r++) {
@@ -949,7 +950,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
                     int idx = r * cols + col;
                     if (idx >= items.length) break;
                     float cx = geom.panelL + (col + 0.5f) * cs;
-                    float cy = geom.panelT + (r + 0.5f) * cs - scrollY;
+                    float cy = geom.panelT + (r + 0.5f) * ch - scrollY;
                     float sc = emojiScale(idx);
                     if (sc != 1f) {
                         c.save();
@@ -978,7 +979,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     }
 
     private static String chipLabel(String s) {
-        return !s.isEmpty() && s.charAt(0) == CoreKeyboardController.CLIP_MARK ? "Tempel: " + s.substring(1) : s;
+        return !s.isEmpty() && s.charAt(0) == CoreKeyboardController.CLIP_MARK ? "Paste: " + s.substring(1) : s;
     }
 
     private static boolean isLetterKey(CoreKeyGeometry.Cell cell) {
@@ -1052,26 +1053,26 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     }
 
     String describeStrip(CoreKeyGeometry.Item it) {
-        if (it.type == CoreKeyGeometry.TOGGLE) return toolsOpen ? "Tutup alat" : "Alat teks";
+        if (it.type == CoreKeyGeometry.TOGGLE) return toolsOpen ? "Close tools" : "Text tools";
         if (it.type == CoreKeyGeometry.TOOL) return TOOL_LABELS[it.index];
         List<String> src = emojiState == CoreKeyboardController.EMOJI_SEARCH ? emojiResults : suggestions;
         if (it.type == CoreKeyGeometry.CHIP && it.index < src.size()) return chipLabel(src.get(it.index));
-        return "Cari emoji";
+        return "Search emoji";
     }
 
     String describeKey(CoreKeyGeometry.Cell cell) {
         String a = cell.key.action;
-        if (a.equals("space")) return "Spasi";
-        if (a.equals("bksp")) return "Hapus";
-        if (a.equals("shift")) return shiftState == 2 ? "Kunci kapital aktif" : (shiftState == 1 ? "Shift aktif" : "Shift");
+        if (a.equals("space")) return "Space";
+        if (a.equals("bksp")) return "Delete";
+        if (a.equals("shift")) return shiftState == 2 ? "Caps lock on" : (shiftState == 1 ? "Shift on" : "Shift");
         if (a.equals("enter")) return enterLabel != null ? enterLabel : "Enter";
-        if (a.equals("sym")) return "Simbol";
-        if (a.equals("abc")) return "Huruf";
+        if (a.equals("sym")) return "Symbols";
+        if (a.equals("abc")) return "Letters";
         if (a.equals("emoji")) return "Emoji";
-        if (a.equals("esearch")) return "Cari emoji";
+        if (a.equals("esearch")) return "Search emoji";
         String l = cell.key.label;
-        if (l.equals(".")) return "Titik";
-        if (l.equals(",")) return "Koma";
+        if (l.equals(".")) return "Period";
+        if (l.equals(",")) return "Comma";
         return l;
     }
 
@@ -1082,9 +1083,9 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         String[] items = curItems();
         float cs = geom.emojiCell;
         for (int i = 0; i < items.length; i++) {
-            float l = geom.panelL + (i % geom.emojiCols) * cs, t = geom.panelT + (i / geom.emojiCols) * cs - scrollY;
-            if (t + cs > geom.panelT && t < geom.panelB) {
-                out.add(new int[]{i, (int) l, (int) t, (int) (l + cs), (int) (t + cs)});
+            float l = geom.panelL + (i % geom.emojiCols) * cs, t = geom.panelT + (i / geom.emojiCols) * geom.emojiCellH - scrollY;
+            if (t + geom.emojiCellH > geom.panelT && t < geom.panelB) {
+                out.add(new int[]{i, (int) l, (int) t, (int) (l + cs), (int) (t + geom.emojiCellH)});
             }
         }
         return out;

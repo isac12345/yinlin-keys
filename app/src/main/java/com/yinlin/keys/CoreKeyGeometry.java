@@ -15,7 +15,8 @@ final class CoreKeyGeometry {
     static final int MAX_CHIPS = 3;
     static final int MAX_EMOJI = 6;
     /** Panel emoji: ukuran sel, dan tinggi total sama dengan keyboard empat baris. */
-    static final float EMOJI_CELL_DP = 44f;
+    static final float EMOJI_CELL_DP = 48f;
+    static final float EMOJI_ROW_DP = 50f;
     static final int EMOJI_MIN_COLS = 5;
     static final int EMOJI_REF_ROWS = 4;
     /** Popup tekan-lama: lebar minimal satu pilihan. */
@@ -55,7 +56,7 @@ final class CoreKeyGeometry {
     float widthPx, contentLeft, contentWidth, stripHeight, totalHeight, density, gapPx;
     /** Panel emoji (hanya layout "Emoji"): area grid dan ukuran sel. */
     boolean emojiPanel;
-    float panelL, panelT, panelR, panelB, emojiCell;
+    float panelL, panelT, panelR, panelB, emojiCell, emojiCellH;
     int emojiCols = EMOJI_MIN_COLS;
 
     static CoreKeyGeometry compute(Native.LayoutSpec spec, float widthPx, float density) {
@@ -88,6 +89,9 @@ final class CoreKeyGeometry {
             g.panelR = g.contentLeft + g.contentWidth - pad;
             g.emojiCols = Math.max(EMOJI_MIN_COLS, (int) Math.floor((g.panelR - g.panelL) / (EMOJI_CELL_DP * density)));
             g.emojiCell = (g.panelR - g.panelL) / g.emojiCols;
+            // Whole rows only, so no row is cut in half at rest.
+            float area = g.panelB - g.panelT;
+            g.emojiCellH = area / Math.max(1, Math.round(area / (EMOJI_ROW_DP * density)));
         }
         for (List<Native.Key> row : spec.rows) {
             int sum = 0;
@@ -173,14 +177,14 @@ final class CoreKeyGeometry {
 
     /** Batas geser grid (piksel) untuk count emoji. */
     float emojiMaxScroll(int count) {
-        return Math.max(0f, emojiRows(count) * emojiCell - (panelB - panelT));
+        return Math.max(0f, emojiRows(count) * emojiCellH - (panelB - panelT));
     }
 
     /** Indeks emoji di titik (x,y) pada grid yang tergeser scroll px; -1 bila kosong/di luar. */
     int emojiAt(float x, float y, float scroll, int count) {
         if (!emojiPanel || x < panelL || x >= panelR || y < panelT || y >= panelB || emojiCell <= 0f) return -1;
         int col = (int) ((x - panelL) / emojiCell);
-        int row = (int) Math.floor((y - panelT + scroll) / emojiCell);
+        int row = (int) Math.floor((y - panelT + scroll) / emojiCellH);
         if (row < 0 || col >= emojiCols) return -1;
         int i = row * emojiCols + col;
         return i < count ? i : -1;

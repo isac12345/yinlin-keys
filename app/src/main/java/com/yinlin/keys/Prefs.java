@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 /** Pengaturan tersimpan (SharedPreferences), dibaca ringan tanpa library. */
 final class Prefs {
-    static final String[] THEME_NAMES = {"Terang", "Gelap", "AMOLED", "Yinlin"};
+    static final String[] THEME_NAMES = {"Light", "Dark", "AMOLED", "Yinlin"};
     // kbg, key, key2, text, accent, accentText
     static final int[][] THEMES = {
         {0xFFF2F3F5, 0xFFFFFFFF, 0xFFDADDE2, 0xFF1B1D21, 0xFF1A56C8, 0xFFFFFFFF},

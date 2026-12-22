@@ -346,10 +346,10 @@ public class SelfTest {
 
         // 17. label Enter
         r = new Rig();
-        r.start(0x1, 3); check("enter label Cari", r.ui.enterLabel, "Cari");
-        r.start(0x1, 4); check("enter label Kirim", r.ui.enterLabel, "Kirim");
-        r.start(0x1, 2); check("enter label Buka", r.ui.enterLabel, "Buka");
-        r.start(0x1, 6); check("enter label Selesai", r.ui.enterLabel, "Selesai");
+        r.start(0x1, 3); check("enter label Search", r.ui.enterLabel, "Search");
+        r.start(0x1, 4); check("enter label Send", r.ui.enterLabel, "Send");
+        r.start(0x1, 2); check("enter label Go", r.ui.enterLabel, "Go");
+        r.start(0x1, 6); check("enter label Done", r.ui.enterLabel, "Done");
         r.start(0x1, 0); check("enter label default", r.ui.enterLabel, null);
         r.start(0x1, 0x40000000 | 4); check("enter label none with NO_ENTER_ACTION", r.ui.enterLabel, null);
 

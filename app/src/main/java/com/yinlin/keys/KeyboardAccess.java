@@ -18,8 +18,8 @@ import java.util.List;
  */
 final class KeyboardAccess {
     private static final int KEY = 1000, STRIP = 2000, TAB = 3000, EMOJI = 4000;
-    private static final String[] TAB_NAMES = {"Populer", "Wajah", "Orang", "Hewan dan alam", "Makanan",
-            "Aktivitas", "Perjalanan", "Benda", "Simbol", "Bendera"};
+    private static final String[] TAB_NAMES = {"Popular", "Smileys", "People", "Animals and nature", "Food",
+            "Activities", "Travel", "Objects", "Symbols", "Flags"};
 
     private static final class Node {
         final int id;
@@ -94,7 +94,7 @@ final class KeyboardAccess {
         if (view.emojiPanelOpen()) {
             float w = g.contentWidth / Native.EMOJI_TABS;
             for (int i = 0; i < Native.EMOJI_TABS; i++) {
-                String name = TAB_NAMES[i] + (i == view.currentTab() ? ", terpilih" : "");
+                String name = TAB_NAMES[i] + (i == view.currentTab() ? ", selected" : "");
                 out.add(new Node(TAB + i, name, new Rect((int) (g.contentLeft + i * w), 0,
                         (int) (g.contentLeft + (i + 1) * w), (int) g.stripHeight)));
             }

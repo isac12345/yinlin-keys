@@ -55,7 +55,7 @@ public class YinlinIME extends InputMethodService {
         kv.setListener(ctl);
         kv.setOnPanelOpen(new Runnable() {
             @Override public void run() {
-                voice.play(VoiceFx.PANEL);
+                voice.play();
             }
         });
         FrameLayout root = new FrameLayout(this);
@@ -163,7 +163,7 @@ public class YinlinIME extends InputMethodService {
         clips.setAlpha(0f);
         clips.setVisibility(View.VISIBLE);
         clips.animate().alpha(1f).setDuration(150).start();
-        voice.play(VoiceFx.PANEL);
+        voice.play();
     }
 
     private void hideClips() {

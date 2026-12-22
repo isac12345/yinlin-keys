@@ -7,7 +7,7 @@ New:
 - TalkBack support on the keyboard.
 - Adjustable layout: key height, corners, gaps, bottom padding, number row, and more.
 - Use your own photo as the keyboard background.
-- Twemoji emoji, a redesigned settings screen and smoother keyboard animations.
+- Twemoji emoji, a redesigned tabbed settings screen in English and smoother keyboard animations.
 - Japanese Yinlin voice lines for app and panel actions. Typing still uses the plain click.
 
 Privacy: no internet permission. Learned words, shortcuts and clipboard history stay on the device.

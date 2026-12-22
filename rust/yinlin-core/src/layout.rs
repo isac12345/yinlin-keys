@@ -86,6 +86,18 @@ const L_EMOJI: &str = "\u{263a}";
 const DOMAIN_ALTS: [&str; 5] = [".com", ".co.id", ".id", ".net", ".org"];
 
 impl Layout {
+    /// User settings on top of the base layout: an optional number row and three key heights.
+    pub fn apply_options(&mut self, number_row: bool, key_size: u8) {
+        if number_row && matches!(self.kind, LayoutKind::Alpha) {
+            self.rows.insert(0, chars("1234567890"));
+        }
+        self.key_height_dp = match key_size {
+            0 => self.key_height_dp - 6,
+            2 => self.key_height_dp + 6,
+            _ => self.key_height_dp,
+        };
+    }
+
     /// Format kabel untuk Java: baris pertama header (kind, tinggi, lebar, rata-kanan),
     /// lalu satu baris per row; tiap tombol "label\x1faksi\x1fbobot[\x1falt1\x1dalt2...]", dipisah \x1e.
     pub fn to_wire(&self) -> String {

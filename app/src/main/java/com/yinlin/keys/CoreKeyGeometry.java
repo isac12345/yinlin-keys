@@ -52,17 +52,22 @@ final class CoreKeyGeometry {
     }
 
     final List<Cell> cells = new ArrayList<>();
-    float widthPx, contentLeft, contentWidth, stripHeight, totalHeight, density;
+    float widthPx, contentLeft, contentWidth, stripHeight, totalHeight, density, gapPx;
     /** Panel emoji (hanya layout "Emoji"): area grid dan ukuran sel. */
     boolean emojiPanel;
     float panelL, panelT, panelR, panelB, emojiCell;
     int emojiCols = EMOJI_MIN_COLS;
 
     static CoreKeyGeometry compute(Native.LayoutSpec spec, float widthPx, float density) {
+        return compute(spec, widthPx, density, GAP_DP, 0f);
+    }
+
+    static CoreKeyGeometry compute(Native.LayoutSpec spec, float widthPx, float density, float gapDp, float bottomDp) {
         CoreKeyGeometry g = new CoreKeyGeometry();
         g.density = density;
         g.widthPx = widthPx;
-        float pad = PAD_DP * density, gap = GAP_DP * density;
+        float pad = PAD_DP * density, gap = gapDp * density;
+        g.gapPx = gap;
         g.stripHeight = STRIP_DP * density;
         int pct = spec == null ? 100 : Math.max(50, Math.min(100, spec.widthPct));
         g.contentWidth = widthPx * pct / 100f;
@@ -96,13 +101,13 @@ final class CoreKeyGeometry {
             }
             y += keyH + gap;
         }
-        g.totalHeight = y;
+        g.totalHeight = y + bottomDp * density;
         return g;
     }
 
     /** Tombol di titik (x,y); celah antar tombol dianggap milik tombol terdekat. */
     Cell hit(float x, float y) {
-        float slop = GAP_DP * density / 2f;
+        float slop = Math.max(GAP_DP * density, gapPx) / 2f;
         Cell best = null;
         float bestD = Float.MAX_VALUE;
         for (int i = 0, n = cells.size(); i < n; i++) {

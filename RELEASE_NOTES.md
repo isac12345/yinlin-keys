@@ -1,28 +1,22 @@
-Yinlin Keys 2.1
+Yinlin Keys 3.0
 
-Fixes:
+New:
 
-- Caps lock no longer sticks on. After the first capital letter the keyboard goes back to lowercase, even when the app keeps reporting CAPS mode.
-- Space bar stays available in browser address and search fields.
+- Swipe typing, autocorrect (Backspace once reverts it) and next-word suggestions.
+- Text shortcuts and clipboard history with pinning.
+- TalkBack support on the keyboard.
+- Adjustable layout: key height, corners, gaps, bottom padding, number row, and more.
+- Use your own photo as the keyboard background.
+- Twemoji emoji, a redesigned settings screen and smoother keyboard animations.
+- Japanese Yinlin voice lines for app and panel actions. Typing still uses the plain click.
 
-Full feature list:
+Privacy: no internet permission. Learned words, shortcuts and clipboard history stay on the device.
+Clipboard history is on by default and can be turned off or cleared in Settings. Unpinned items expire
+after one hour; password fields and content marked sensitive are skipped.
 
-- Offline Indonesian + English word suggestions. New words are learned on the device.
-- Tool panel: Undo, Redo, Select all, Copy, Cut, Paste.
-- Auto-shift at the start of a sentence; one tap turns it off, the next tap locks it.
-- Emoji search in Indonesian and English, offline.
-- Light, Dark, AMOLED and Yinlin themes. The Yinlin theme has a dark violet Yinlin fan-art wallpaper.
-- Vibration uses Android's built-in click effect; click sound can be turned off.
-- Left/right one-handed mode.
-- Password and PIN fields: no suggestions, no undo, no tools and no emoji.
-- Enter key label follows the app (Search, Send, Go, Done).
-- Slide on the space bar to move the cursor by character; emoji are not split.
+Install: download the APK below, open it, allow installation from this source, then open Yinlin Keys
+and follow steps 1 and 2. Android 5 or newer.
 
-Privacy: no internet permission. Learned words are stored locally and can be removed with
-"Forget learned words" in Settings. Clipboard is read only when you press Paste.
-
-Install: download the APK below, open it, allow installation from this source, then open
-Yinlin Keys and follow steps 1 and 2. Android 5 or newer.
-
-Credits: Yinlin and Wuthering Waves belong to Kuro Games. The Yinlin theme uses fan art
-from Pinterest; the artist is unknown.
+Credits: Yinlin and Wuthering Waves belong to Kuro Games; this is an unofficial fan project. Voice
+lines from the Wuthering Waves Wiki. Fan art from Pinterest, artist unknown. Emoji: Twemoji
+(CC BY 4.0, font OFL 1.1). Word list: wordfreq (CC BY-SA 4.0).

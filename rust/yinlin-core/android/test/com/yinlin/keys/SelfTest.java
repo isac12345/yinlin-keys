@@ -288,7 +288,7 @@ public class SelfTest {
         List<CoreKeyGeometry.Item> sug = g.stripItems(CoreKeyGeometry.MODE_SUGGEST, 3, true);
         check("suggest: 3 chips + toggle", sug.size(), 4);
         List<CoreKeyGeometry.Item> tl = g.stripItems(CoreKeyGeometry.MODE_TOOLS, 0, true);
-        check("tools: 6 tools + toggle", tl.size(), 7);
+        check("tools: 7 tools + toggle", tl.size(), 8);
         List<CoreKeyGeometry.Item> em = g.stripItems(CoreKeyGeometry.MODE_EMOJI, 6, true);
         int chips = 0; for (CoreKeyGeometry.Item it : em) if (it.type == CoreKeyGeometry.CHIP) chips++;
         check("emoji: has query box", em.get(0).type, CoreKeyGeometry.QUERY);

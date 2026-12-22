@@ -47,7 +47,13 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         void clearClipboard();
         String loadEmojiRecent();
         void saveEmojiRecent(String data);
+        /** Show the clipboard history panel. */
+        default void openClipboard() {}
     }
+
+    /** Marks a suggestion that pastes the last copied text instead of typing a word. */
+    static final char CLIP_MARK = '\u0001';
+    private static final long PASTE_CHIP_MS = 60_000;
 
     public static final int EMOJI_OFF = 0;
     public static final int EMOJI_PANEL = 1;
@@ -87,6 +93,15 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
     private long lastSpaceMs = -1;     // waktu ketukan spasi terakhir untuk "dua spasi jadi titik"
     private long lastLayoutKey = -1;   // layout terakhir yang dikirim ke Ui; cegah rebuild ganda
     private final StringBuilder emojiQuery = new StringBuilder();
+    private boolean autoCorrect;
+    private boolean nextWord;
+    private boolean pasteChip;
+    // Text to restore if backspace comes right after an autocorrect or shortcut: what was typed, what replaced it.
+    private String revertFrom, revertTo;
+    private int revertPos = -1;
+    private String swiped;            // last swiped word, so a suggestion can replace it
+    private String pasteText;
+    private long pasteAt;
 
     private final Runnable clipCheck = new Runnable() {
         @Override public void run() { checkClipboard(); }
@@ -125,6 +140,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         this.acceptNextUpdate = false;
         this.emojiState = EMOJI_OFF;
         this.emojiQuery.setLength(0);
+        forgetPending();
         Native.resetField();
         ui.setEmoji(EMOJI_OFF, "", Collections.<String>emptyList(), Collections.<String>emptyList());
         ui.setEnterLabel(enterLabel());
@@ -168,6 +184,7 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             }
             // Seleksi berubah di luar IME (ketuk, aplikasi mengubah teks): riwayat tak lagi valid.
             expectedSel.clear();
+            forgetPending();
             Native.resetField();
             selStart = newSelStart;
             selEnd = newSelEnd;
@@ -205,6 +222,40 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         refreshSuggestions();
     }
 
+    public void setAutoCorrect(boolean on) { autoCorrect = on; }
+
+    public void setNextWord(boolean on) {
+        nextWord = on;
+        refreshSuggestions();
+    }
+
+    public void setPasteChip(boolean on) { pasteChip = on; }
+
+    /** The clipboard changed; offers a paste chip for a short while. */
+    public void onClipboardChanged(String text) {
+        pasteText = text;
+        pasteAt = env.nowMs();
+        refreshSuggestions();
+    }
+
+    /** True where typed or copied text may be kept (not a password or other private field). */
+    public boolean mayRemember() { return !isPrivate(); }
+
+    /** Insert text chosen in the clipboard panel. */
+    public void insertText(String text) {
+        InputConnection ic = host.inputConnection();
+        if (ic == null || text == null) return;
+        forgetPending();
+        typeText(ic, text, false);
+    }
+
+    private void forgetPending() {
+        revertFrom = null;
+        revertTo = null;
+        revertPos = -1;
+        swiped = null;
+    }
+
     /** Untuk tombol "Hapus data belajar" di pengaturan. */
     public void forgetLearnedData() {
         Native.forgetLearned();
@@ -230,6 +281,8 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         if (emojiState == EMOJI_SEARCH && handleSearchKey(action)) return;
         if (emojiState == EMOJI_PANEL && handlePanelKey(action)) return;
         if (!action.equals("space")) lastSpaceMs = -1;
+        if (action.equals("bksp") && revert(ic)) return;
+        if (!action.equals("shift") && !action.equals("sym") && !action.equals("abc")) forgetPending();
         if (action.startsWith("c:")) {
             typeText(ic, action.substring(2), true);
         } else if (action.startsWith("t:")) {
@@ -271,7 +324,20 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             pickEmoji(word);
             return;
         }
+        if (word.charAt(0) == CLIP_MARK) {
+            String clip = pasteText;
+            pasteText = null;
+            if (clip != null) insertText(clip);
+            return;
+        }
         String current = currentWord(ic);
+        // Right after a swipe the alternatives replace the swiped word and its space.
+        if (current.isEmpty() && swiped != null) {
+            CharSequence b = ic.getTextBeforeCursor(swiped.length() + 1, 0);
+            if (b != null && b.toString().equals(swiped + " ")) current = swiped + " ";
+        }
+        forgetPending();
+        String prev = previousWord(ic, current.length());
         ic.beginBatchEdit();
         if (!current.isEmpty()) {
             ic.deleteSurroundingText(current.length(), 0);
@@ -288,7 +354,39 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         ic.endBatchEdit();
         expectSelection();
         Native.learn(inputType, word);
+        if (!prev.isEmpty()) Native.learnPair(inputType, prev, word);
         afterEdit();
+    }
+
+    @Override
+    public void onSwipeWord(String keys, float keyWidth, String path) {
+        InputConnection ic = host.inputConnection();
+        if (ic == null || emojiState != EMOJI_OFF || page != Native.PAGE_ALPHA) return;
+        List<String> words = Native.gesture(inputType, keys, keyWidth, path);
+        if (words.isEmpty()) return;
+        forgetPending();
+        lastSpaceMs = -1;
+        boolean upper = displayShift() != 0;
+        boolean lock = shiftState == 2;
+        for (int i = 0; i < words.size(); i++) {
+            String w = words.get(i);
+            if (lock) words.set(i, w.toUpperCase());
+            else if (upper) words.set(i, Character.toUpperCase(w.charAt(0)) + w.substring(1));
+        }
+        CharSequence b = ic.getTextBeforeCursor(1, 0);
+        boolean needSpace = b != null && b.length() == 1 && !Character.isWhitespace(b.charAt(0));
+        String word = words.get(0);
+        String prev = previousWord(ic, 0);
+        if (needSpace) commit(ic, " ");
+        commit(ic, word + " ");
+        autoShift = false;
+        if (shiftState == 1) shiftState = 0;
+        Native.learn(inputType, word);
+        if (!prev.isEmpty()) Native.learnPair(inputType, prev, word);
+        rebuild();
+        afterEdit();
+        swiped = word;
+        if (suggestionsEnabled && words.size() > 1) ui.setSuggestions(words.subList(1, words.size()));
     }
 
     @Override
@@ -313,6 +411,11 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         InputConnection ic = host.inputConnection();
         if (ic == null || isPrivate()) return;
         lastSpaceMs = -1;
+        forgetPending();
+        if (tool == TOOL_CLIPS) {
+            env.openClipboard();
+            return;
+        }
         if (tool == TOOL_UNDO) {
             applyEdit(ic, Native.undo());
         } else if (tool == TOOL_REDO) {
@@ -457,16 +560,82 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
         boolean wordChar = fromCharKey && text.length() > 0
                 && (Character.isLetter(text.charAt(0)) || text.charAt(0) == '\'');
         if (!wordChar) {
-            String w = currentWord(ic);
-            if (!w.isEmpty()) Native.learn(inputType, w);
+            finishWord(ic, fromCharKey || text.equals(" ") || text.equals("\n"));
         }
         int beforeShift = displayShift();
         commit(ic, text);
+        if (revertFrom != null) revertPos = selStart;
         autoShift = false;
         if (shiftState == 1) shiftState = 0;
         // Layout masih huruf besar dari auto-caps; tanpa rebuild, sisa kata ikut besar.
         if (displayShift() != beforeShift) rebuild();
         afterEdit();
+    }
+
+    /**
+     * The word before the cursor is complete: expand a shortcut or correct a typo (only when a key ended it,
+     * not a paste), then learn it.
+     */
+    private void finishWord(InputConnection ic, boolean typed) {
+        String w = currentWord(ic);
+        if (w.isEmpty()) return;
+        String out = w;
+        if (typed && selEnd == selStart && !isPrivate()) {
+            String x = Native.expand(w);
+            if (x.isEmpty() && autoCorrect) x = Native.correct(inputType, w);
+            if (!x.isEmpty() && !x.equals(w)) {
+                replaceBefore(ic, w, x);
+                revertFrom = w;
+                revertTo = x;
+                out = x;
+            }
+        }
+        String prev = previousWord(ic, out.length());
+        Native.learn(inputType, out);
+        if (!prev.isEmpty()) Native.learnPair(inputType, prev, out);
+    }
+
+    private void replaceBefore(InputConnection ic, String old, String now) {
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(old.length(), 0);
+        record(false, selStart - old.length(), old);
+        selStart -= old.length();
+        selEnd = selStart;
+        expectSelection();
+        ic.commitText(now, 1);
+        record(true, selStart, now);
+        selStart += now.length();
+        selEnd = selStart;
+        ic.endBatchEdit();
+        expectSelection();
+    }
+
+    /** Backspace right after a replacement brings back what was typed. */
+    private boolean revert(InputConnection ic) {
+        if (ic == null || revertFrom == null || selEnd != selStart || selStart != revertPos) {
+            return false;
+        }
+        String from = revertFrom, to = revertTo;
+        forgetPending();
+        CharSequence b = ic.getTextBeforeCursor(to.length() + 1, 0);
+        if (b == null || b.length() != to.length() + 1 || !b.toString().startsWith(to)) return false;
+        String sep = b.toString().substring(to.length());
+        replaceBefore(ic, to + sep, from + sep);
+        Native.learn(inputType, from);
+        Native.learn(inputType, from); // the user insisted: stop correcting it
+        afterEdit();
+        return true;
+    }
+
+    /** The word before the word of length `skip` that ends at the cursor. */
+    private String previousWord(InputConnection ic, int skip) {
+        CharSequence b = ic.getTextBeforeCursor(skip + 40, 0);
+        if (b == null || b.length() <= skip) return "";
+        int i = b.length() - skip;
+        while (i > 0 && b.charAt(i - 1) == ' ') i--;
+        int end = i;
+        while (i > 0 && (Character.isLetter(b.charAt(i - 1)) || b.charAt(i - 1) == '\'')) i--;
+        return b.subSequence(i, end).toString();
     }
 
     /** Spasi; dua ketukan cepat setelah kata menjadi ". " bila ketik pintar aktif. */
@@ -669,7 +838,22 @@ public final class CoreKeyboardController implements CoreKeyboardListener {
             return;
         }
         String w = currentWord(ic);
-        ui.setSuggestions(w.isEmpty() ? Collections.<String>emptyList() : Native.suggest(inputType, w, 3));
+        List<String> out = new ArrayList<>();
+        if (!w.isEmpty()) {
+            out.addAll(Native.suggest(inputType, w, 3));
+        } else {
+            if (pasteChip && pasteText != null && !pasteText.isEmpty() && env.nowMs() - pasteAt < PASTE_CHIP_MS) {
+                String p = pasteText.replace('\n', ' ');
+                out.add(CLIP_MARK + (p.length() > 24 ? p.substring(0, 24) : p));
+            }
+            if (nextWord) {
+                CharSequence b = ic.getTextBeforeCursor(1, 0);
+                if (b != null && b.length() == 1 && b.charAt(0) == ' ') {
+                    out.addAll(Native.nextWords(inputType, previousWord(ic, 0), 3 - out.size()));
+                }
+            }
+        }
+        ui.setSuggestions(out);
     }
 
     private String currentWord(InputConnection ic) {

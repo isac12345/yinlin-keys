@@ -46,10 +46,12 @@ final class Prefs {
     void setTheme(int t) {
         sp.edit().putInt("theme", t).putBoolean("theme_v2", true).apply();
     }
-    /** 0 aksi, 1 potret, 2 galeri, 3 polos */
-    int bg() { return cl(sp.getInt("bg", 0), 0, 3); }
-    int dim() { return cl(sp.getInt("dim", 35), 0, 80); }
-    int keyOpacity() { return cl(sp.getInt("ko", 62), 30, 100); }
+    /** Background: 0 theme default, 1 action art, 2 portrait art, 3 gallery photo, 4 plain. */
+    int bg() { return cl(sp.getInt("bgm", 0), 0, 4); }
+    /** Darkening over the background picture, percent. */
+    int dim() { return cl(sp.getInt("dim", 45), 0, 80); }
+    /** Key opacity over a background picture, percent. */
+    int keyOpacity() { return cl(sp.getInt("ko", 72), 30, 100); }
     int size() { return cl(sp.getInt("size", 1), 0, 2); }
     int radius() { return cl(sp.getInt("rad", 10), 0, 26); }
     int gap() { return cl(sp.getInt("gap", 4), 0, 10); }
@@ -59,7 +61,7 @@ final class Prefs {
     int longMs() { return cl(sp.getInt("lp", 380), 200, 700); }
     int vibMs() { return cl(sp.getInt("vi", 20), 4, 40); }
 
-    boolean nums() { return sp.getBoolean("nums", true); }
+    boolean nums() { return sp.getBoolean("numrow", false); }
     boolean haptic() { return sp.getBoolean("haptic", true); }
     boolean sound() { return sp.getBoolean("sound", true); }
     boolean popup() { return sp.getBoolean("popup", true); }
@@ -69,17 +71,33 @@ final class Prefs {
     /** Dua ketukan spasi jadi ". " (hanya kolom teks biasa). */
     boolean dot() { return sp.getBoolean("dot", true); }
     boolean hint() { return sp.getBoolean("hint", true); }
+    boolean swipe() { return sp.getBoolean("swipe", true); }
+    boolean autocorrect() { return sp.getBoolean("fix", true); }
+    boolean nextWord() { return sp.getBoolean("next", true); }
+    boolean clipHistory() { return sp.getBoolean("cliphist", true); }
+    boolean voice() { return sp.getBoolean("voice", true); }
+    boolean twemoji() { return sp.getBoolean("twemoji", true); }
     boolean bold() { return sp.getBoolean("bold", false); }
 
     /** Terapkan semua pengaturan ke controller dan view (dipakai IME dan pratinjau pengaturan). */
-    void applyTo(CoreKeyboardController ctl, CoreKeyboardView kv, int yinlinWallpaperRes) {
+    void applyTo(CoreKeyboardController ctl, CoreKeyboardView kv, int yinlinRes, int actionRes, int portraitRes,
+            String photoPath) {
         int t = theme();
+        int mode = bg();
         ctl.setTheme(t);
-        kv.setWallpaperRes(t == 3 ? yinlinWallpaperRes : 0);
+        Native.setLayoutOptions(nums(), size());
+        kv.setStyle(radius(), gap(), bottom(), bold(), keyOpacity(), dim());
+        int res = mode == 1 ? actionRes : mode == 2 ? portraitRes : (mode == 0 && t == 3) ? yinlinRes : 0;
+        kv.setBackgroundArt(res, mode == 3 ? photoPath : null, mode != 4);
+        kv.setSwipeEnabled(swipe());
+        ctl.setAutoCorrect(autocorrect());
+        ctl.setNextWord(nextWord());
+        ctl.setPasteChip(paste());
         ctl.setOneHand(one());
         ctl.setSuggestionsEnabled(sug());
         ctl.setAutoCapitalize(cap());
         ctl.setDoubleSpacePeriod(dot());
+        ctl.onConfigurationChanged();
         kv.setHapticEnabled(haptic());
         kv.setSoundEnabled(sound());
         kv.setVibrationMs(vibMs());

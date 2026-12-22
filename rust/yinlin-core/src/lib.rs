@@ -1,6 +1,9 @@
 //! yinlin-core: inti keyboard Yinlin (tanpa internet, dwibahasa ID+EN).
 
+pub mod cliphist;
 pub mod dict;
+pub mod gesture;
+pub mod shortcut;
 pub mod edit;
 pub mod emoji;
 pub mod input_type;
@@ -13,7 +16,9 @@ pub mod theme;
 #[cfg(feature = "android")]
 pub mod jni_bridge;
 
+use cliphist::ClipHistory;
 use dict::Dictionary;
+use shortcut::Shortcuts;
 use edit::{Edit, SwipeCursor, UndoStack};
 use privacy::ClipboardGuard;
 use emoji::{EmojiIndex, RecentEmoji};
@@ -39,7 +44,12 @@ pub struct Engine {
     pub clip: ClipboardGuard,
     pub swipe: SwipeCursor,
     pub recent: RecentEmoji,
+    pub history: ClipHistory,
+    pub shortcuts: Shortcuts,
     layout_cache: HashMap<LayoutKey, String>,
+    number_row: bool,
+    /// 0 small, 1 normal, 2 tall.
+    key_size: u8,
 }
 
 /// Teks edit lebih panjang dari ini tidak dicatat (undo dikosongkan) agar memori tetap kecil.
@@ -56,7 +66,11 @@ impl Engine {
             clip: ClipboardGuard::new(CLIPBOARD_TTL_MS),
             swipe: SwipeCursor::new(24.0),
             recent: RecentEmoji::default(),
+            history: ClipHistory::default(),
+            shortcuts: Shortcuts::default(),
             layout_cache: HashMap::new(),
+            number_row: false,
+            key_size: 1,
         }
     }
 
@@ -82,7 +96,19 @@ impl Engine {
     pub fn layout_page(&self, android_input_type: i32, page: i32, shift: bool, landscape: bool, hand: Hand) -> Layout {
         let p = Policy::from_android(android_input_type);
         let kind = Self::resolve_page(&p, page);
-        layout::build(kind, p.kind, shift, landscape, hand, p.signed)
+        let mut l = layout::build(kind, p.kind, shift, landscape, hand, p.signed);
+        l.apply_options(self.number_row, self.key_size);
+        l
+    }
+
+    /// Number row above the letters, and key height. Clears the cache when something changed.
+    pub fn set_layout_options(&mut self, number_row: bool, key_size: u8) {
+        let key_size = key_size.min(2);
+        if number_row != self.number_row || key_size != self.key_size {
+            self.number_row = number_row;
+            self.key_size = key_size;
+            self.layout_cache.clear();
+        }
     }
 
     /// Layout dalam format kabel, di-cache per kombinasi state sehingga ganti shift/halaman berulang
@@ -96,7 +122,9 @@ impl Engine {
             if self.layout_cache.len() >= MAX_LAYOUT_CACHE {
                 self.layout_cache.clear();
             }
-            let wire = layout::build(kind, p.kind, shift, landscape, hand, p.signed).to_wire();
+            let mut l = layout::build(kind, p.kind, shift, landscape, hand, p.signed);
+            l.apply_options(self.number_row, self.key_size);
+            let wire = l.to_wire();
             self.layout_cache.insert(key, wire);
         }
         self.layout_cache.get(&key).map_or("", String::as_str)
@@ -113,6 +141,34 @@ impl Engine {
         } else {
             Vec::new()
         }
+    }
+
+    /// Words likely to follow `prev`; empty where suggestions are not allowed.
+    pub fn next_words(&self, android_input_type: i32, prev: &str, max: usize) -> Vec<String> {
+        if Policy::from_android(android_input_type).suggestions {
+            self.dict.next_words(prev, max)
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub fn learn_pair(&mut self, android_input_type: i32, prev: &str, word: &str) {
+        if Policy::from_android(android_input_type).learn {
+            self.dict.learn_pair(prev, word);
+        }
+    }
+
+    /// Autocorrect: only in ordinary text fields.
+    pub fn correct(&self, android_input_type: i32, word: &str) -> Option<String> {
+        let p = Policy::from_android(android_input_type);
+        (p.suggestions && p.smart).then(|| self.dict.correct(word)).flatten()
+    }
+
+    pub fn swipe_words(&self, android_input_type: i32, keys: &gesture::Keys, path: &[gesture::Point], max: usize) -> Vec<String> {
+        if Policy::from_android(android_input_type).private {
+            return Vec::new();
+        }
+        gesture::decode(self.dict.entries(), keys, path, max)
     }
 
     /// Belajar kata; diabaikan bila kebijakan kolom melarang.

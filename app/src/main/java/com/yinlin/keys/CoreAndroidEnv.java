@@ -18,7 +18,18 @@ public final class CoreAndroidEnv implements CoreKeyboardController.Env {
     private final Context ctx;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    public CoreAndroidEnv(Context ctx) { this.ctx = ctx.getApplicationContext(); }
+    private final Runnable openClipboard;
+
+    public CoreAndroidEnv(Context ctx) { this(ctx, null); }
+
+    public CoreAndroidEnv(Context ctx, Runnable openClipboard) {
+        this.ctx = ctx.getApplicationContext();
+        this.openClipboard = openClipboard;
+    }
+
+    @Override public void openClipboard() {
+        if (openClipboard != null) openClipboard.run();
+    }
 
     @Override public String loadLearned() {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LEARNED, "");

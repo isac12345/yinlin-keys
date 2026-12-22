@@ -6,6 +6,51 @@ pub struct Dictionary {
     words: Vec<(String, u32)>,
     learned: HashMap<String, u32>,
     learn_cap: usize,
+    /// previous word -> (next word -> count), learned from the user's own typing.
+    pairs: HashMap<String, HashMap<String, u32>>,
+}
+
+/// Limits that keep the learned next-word table small.
+const MAX_PAIR_KEYS: usize = 1500;
+const MAX_PAIR_NEXT: usize = 12;
+/// A correction target must be at least this common (see tools/gen_words.py).
+const MIN_CORRECTION_SCORE: u32 = 90;
+
+/// Common Indonesian and English pairs, so next-word works before anything is learned.
+const SEED_PAIRS: &str = "saya:mau,sudah,tidak,juga;aku:mau,juga,udah,gak;kamu:di,sudah,mau,lagi;\
+terima:kasih;selamat:pagi,siang,malam,tidur;apa:kabar,yang,itu;sudah:makan,selesai,bisa;\
+tidak:bisa,ada,apa,usah;mau:ke,makan,tanya;lagi:apa,di,dimana;di:mana,rumah,sini;ke:mana,rumah,sana;\
+i:am,will,have,think;you:are,can,have;thank:you;how:are,much,about;good:morning,night,luck;\
+see:you;let:me;to:be,the,do;of:the;in:the;it:is,was";
+
+fn is_word(w: &str) -> bool {
+    w.chars().count() >= 2 && w.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '-')
+}
+
+/// Give `out` the capitalisation of `like`.
+pub fn match_case(like: &str, out: &str) -> String {
+    let first_up = like.chars().next().is_some_and(char::is_uppercase);
+    if like.chars().count() > 1 && like.chars().all(|c| !c.is_lowercase()) {
+        out.to_uppercase()
+    } else if first_up {
+        let mut c = out.chars();
+        c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+    } else {
+        out.to_string()
+    }
+}
+
+/// True when `b` is one typing slip away from `a`: one letter changed, added, dropped or swapped.
+fn one_edit(a: &[u8], b: &[u8]) -> bool {
+    let (n, m) = (a.len(), b.len());
+    if n.abs_diff(m) > 1 || a == b {
+        return false;
+    }
+    let p = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let max_s = n.min(m) - p;
+    let s = a.iter().rev().zip(b.iter().rev()).take(max_s).take_while(|(x, y)| x == y).count();
+    let (ra, rb) = (n - p - s, m - p - s);
+    (ra <= 1 && rb <= 1) || (ra == 2 && rb == 2 && a[p] == b[p + 1] && a[p + 1] == b[p])
 }
 
 impl Dictionary {
@@ -24,11 +69,103 @@ impl Dictionary {
             .collect();
         words.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
         words.dedup_by(|a, b| a.0 == b.0);
-        Dictionary { words, learned: HashMap::new(), learn_cap: 2000 }
+        Dictionary { words, learned: HashMap::new(), learn_cap: 2000, pairs: HashMap::new() }
     }
 
     pub fn builtin() -> Self {
         Self::from_tsv(include_str!("../data/words.tsv"))
+    }
+
+    /// Add a large word list. Words already present keep their (hand tuned) score.
+    pub fn extend_tsv(&mut self, src: &str) {
+        let extra = Dictionary::from_tsv(src);
+        let have: std::collections::HashSet<&str> = self.words.iter().map(|e| e.0.as_str()).collect();
+        let fresh: Vec<(String, u32)> = extra.words.into_iter().filter(|e| !have.contains(e.0.as_str())).collect();
+        drop(have);
+        self.words.extend(fresh);
+        self.words.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+
+    /// All dictionary and learned words with their scores.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.words
+            .iter()
+            .map(|(w, f)| (w.as_str(), *f))
+            .chain(self.learned.iter().map(|(w, n)| (w.as_str(), 200 + n.saturating_mul(50))))
+    }
+
+    pub fn known(&self, word: &str) -> bool {
+        let w = word.to_lowercase();
+        self.learned.contains_key(&w) || self.base_freq(&w).is_some()
+    }
+
+    /// A correction for a mistyped word, or None. Conservative on purpose: only words that are not
+    /// known, at least three plain letters, one slip away from a common word with the same first letter
+    /// (or the first two letters swapped).
+    pub fn correct(&self, word: &str) -> Option<String> {
+        let w = word.to_lowercase();
+        let b = w.as_bytes();
+        if b.len() < 3 || !b.iter().all(u8::is_ascii_lowercase) || self.known(&w) {
+            return None;
+        }
+        // ALL CAPS is usually an acronym.
+        if word.chars().all(|c| c.is_uppercase()) {
+            return None;
+        }
+        let mut best: Option<(&str, u32)> = None;
+        for (c, f) in &self.words {
+            let cb = c.as_bytes();
+            if *f < MIN_CORRECTION_SCORE || !one_edit(b, cb) {
+                continue;
+            }
+            let swapped_start = cb.len() > 1 && cb[0] == b[1] && cb[1] == b[0];
+            if cb[0] != b[0] && !swapped_start {
+                continue;
+            }
+            if best.is_none_or(|x| *f > x.1) {
+                best = Some((c, *f));
+            }
+        }
+        best.map(|(c, _)| match_case(word, c))
+    }
+
+    /// Remember that `word` followed `prev`. Only call when the field allows learning.
+    pub fn learn_pair(&mut self, prev: &str, word: &str) {
+        let (p, w) = (prev.trim().to_lowercase(), word.trim().to_lowercase());
+        if !is_word(&p) || !is_word(&w) || (self.pairs.len() >= MAX_PAIR_KEYS && !self.pairs.contains_key(&p)) {
+            return;
+        }
+        let next = self.pairs.entry(p).or_default();
+        *next.entry(w.clone()).or_insert(0) += 1;
+        if next.len() > MAX_PAIR_NEXT {
+            let drop = next.iter().filter(|(k, _)| **k != w).min_by_key(|(k, n)| (**n, (*k).clone())).map(|(k, _)| k.clone());
+            if let Some(k) = drop {
+                next.remove(&k);
+            }
+        }
+    }
+
+    /// Likely words after `prev`: learned ones first, then the built in pairs.
+    pub fn next_words(&self, prev: &str, max: usize) -> Vec<String> {
+        let p = prev.trim().to_lowercase();
+        if p.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<String> = Vec::new();
+        if let Some(n) = self.pairs.get(&p) {
+            let mut v: Vec<_> = n.iter().collect();
+            v.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+            out.extend(v.into_iter().map(|(w, _)| w.clone()));
+        }
+        for group in SEED_PAIRS.split(';') {
+            if let Some((k, v)) = group.split_once(':') {
+                if k == p {
+                    out.extend(v.split(',').map(String::from).filter(|w| !out.contains(w)).collect::<Vec<_>>());
+                }
+            }
+        }
+        out.truncate(max);
+        out
     }
 
     pub fn len(&self) -> usize {
@@ -53,19 +190,29 @@ impl Dictionary {
 
     pub fn forget_learned(&mut self) {
         self.learned.clear();
+        self.pairs.clear();
     }
 
     pub fn export_learned(&self) -> String {
         let mut v: Vec<_> = self.learned.iter().collect();
         v.sort();
-        v.iter().map(|(w, n)| format!("{w}\t{n}\n")).collect()
+        let mut out: String = v.iter().map(|(w, n)| format!("{w}\t{n}\n")).collect();
+        let mut pairs: Vec<_> =
+            self.pairs.iter().flat_map(|(p, m)| m.iter().map(move |(w, n)| format!("{p} {w}\t{n}\n"))).collect();
+        pairs.sort();
+        out.extend(pairs);
+        out
     }
 
     pub fn import_learned(&mut self, src: &str) {
         for l in src.lines() {
             let mut it = l.split('\t');
             if let (Some(w), Some(n)) = (it.next(), it.next().and_then(|x| x.parse::<u32>().ok())) {
-                if !w.is_empty() && self.learned.len() < self.learn_cap {
+                if let Some((p, q)) = w.split_once(' ') {
+                    if self.pairs.len() < MAX_PAIR_KEYS || self.pairs.contains_key(p) {
+                        self.pairs.entry(p.to_lowercase()).or_default().insert(q.to_lowercase(), n);
+                    }
+                } else if !w.is_empty() && self.learned.len() < self.learn_cap {
                     self.learned.insert(w.to_lowercase(), n);
                 }
             }
@@ -73,7 +220,7 @@ impl Dictionary {
     }
 
     /// Maks. entri kamus yang dipindai per permintaan (batas biaya untuk kamus besar).
-    pub const MAX_SCAN: usize = 4000;
+    pub const MAX_SCAN: usize = 8000;
     /// Maks. saran yang boleh diminta.
     pub const MAX_RESULTS: usize = 20;
 
@@ -195,6 +342,42 @@ mod tests {
         d.learn("apel");
         let v = d.suggest("ap", 5);
         assert_eq!(v, vec!["apel", "apa"]);
+    }
+
+    #[test]
+    fn extend_keeps_curated_scores() {
+        let mut d = Dictionary::from_tsv("apa\t900\n");
+        d.extend_tsv("apa\t1\napel\t50\n");
+        assert_eq!(d.len(), 2);
+        assert_eq!(d.suggest("ap", 2), vec!["apa", "apel"]);
+    }
+
+    #[test]
+    fn corrects_only_unknown_words_one_slip_away() {
+        let d = Dictionary::from_tsv("the\t290\nsaya\t900\nsayur\t200\nrare\t10\n");
+        assert_eq!(d.correct("teh").as_deref(), Some("the"));
+        assert_eq!(d.correct("Sayaa").as_deref(), Some("Saya"));
+        assert_eq!(d.correct("asya").as_deref(), Some("saya"));
+        assert_eq!(d.correct("saya"), None, "known");
+        assert_eq!(d.correct("rarr"), None, "target too rare");
+        assert_eq!(d.correct("SAYQ"), None, "acronym");
+        assert_eq!(d.correct("zzzz"), None);
+        assert_eq!(d.correct("sa"), None, "too short");
+    }
+
+    #[test]
+    fn next_word_learns_and_persists() {
+        let mut d = Dictionary::from_tsv("");
+        assert_eq!(d.next_words("Terima", 3), vec!["kasih"]);
+        d.learn_pair("yinlin", "keys");
+        d.learn_pair("yinlin", "keys");
+        d.learn_pair("yinlin", "cantik");
+        assert_eq!(d.next_words("yinlin", 3), vec!["keys", "cantik"]);
+        let mut e = Dictionary::from_tsv("");
+        e.import_learned(&d.export_learned());
+        assert_eq!(e.next_words("yinlin", 1), vec!["keys"]);
+        e.forget_learned();
+        assert!(e.next_words("yinlin", 3).is_empty());
     }
 
     #[test]

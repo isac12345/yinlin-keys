@@ -12,6 +12,7 @@ import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Build;
@@ -27,9 +28,13 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * View keyboard digambar manual (Canvas), tanpa dependensi tambahan.
@@ -46,7 +51,8 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     private static final long REPEAT_DELAY_MS = 400;
     private static final long REPEAT_INTERVAL_MS = 50;
-    private static final String[] TOOL_LABELS = {"Undo", "Redo", "Semua", "Salin", "Potong", "Tempel"};
+    private static final String[] TOOL_LABELS = {"Undo", "Redo", "Semua", "Salin", "Potong", "Tempel", "Riwayat"};
+    private static final int MAX_TRAIL = 256;
     private static final String SPACE_LABEL = "ID \u00B7 EN";
     /** Ikon tab emoji: Populer, Wajah, Orang, Hewan/Alam, Makanan, Aktivitas, Perjalanan, Benda, Simbol, Bendera. */
     private static final String[] TAB_GLYPH = {
@@ -57,10 +63,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     /** Ungu listrik khas Yinlin untuk percikan dan benang. */
     private static final int SPARK = 0xFFB061FF;
     private static final int SPARK_CORE = 0xFFE3CCFF;
-    /** Sama dengan theme.rs: tombol sedikit tembus pandang di atas latar Yinlin. */
-    private static final int WALL_KEY_ALPHA = 0xB0;
     private static final int WALL_OVERLAY = 0x0A0512;
-    private static final int WALL_OVERLAY_ALPHA = 0x78;
     private static final int STRIP_SCRIM_ALPHA = 0xB0;
 
     private Native.LayoutSpec layout;
@@ -93,7 +96,20 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private String emojiQuery = "";
     private List<String> emojiResults = Collections.emptyList();
     private CoreKeyboardListener listener;
-    private boolean yinlin;
+    private boolean artOn;
+    private String artPath;
+    private int keyAlpha = 0xB7;
+    private int dimAlpha = 115;
+    private float radiusDp = 10f, gapDp = 4f, bottomDp = 0f;
+    private boolean boldKeys;
+    private boolean swipeEnabled = true;
+    private final float[] trailX = new float[MAX_TRAIL], trailY = new float[MAX_TRAIL];
+    private int trailLen;
+    private final Path trail = new Path();
+    private Typeface emojiFace;
+    private Set<String> hidden = Collections.emptySet();
+    private KeyboardAccess access;
+    private Runnable panelOpened;
 
     // ---------- panel emoji ----------
     private final String[][] tabItems = new String[Native.EMOJI_TABS][];
@@ -147,7 +163,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private boolean wallFailed;
     private int wallToken;
     private static Bitmap wallCache;
-    private static int cacheRes, cacheW, cacheH, cacheStrip;
+    private static String cacheKey = "";
 
     private static final class Press {
         int id, slot = -1;
@@ -164,6 +180,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         int tab = -1;
         int emojiIdx = -1;
         boolean dragging, tabSwipe;
+        boolean gesture;      // swipe typing in progress
         VelocityTracker vt;
     }
 
@@ -189,6 +206,50 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         bolt.lineTo(0.38f, -0.12f);
         bolt.lineTo(1f, 0f);
         refreshMotionSetting();
+        access = new KeyboardAccess(this);
+    }
+
+    /** Key shape and look from the settings. */
+    public void setStyle(int radius, int gap, int bottom, boolean bold, int opacityPct, int dimPct) {
+        boolean relayout = gap != gapDp || bottom != bottomDp;
+        radiusDp = radius;
+        gapDp = gap;
+        bottomDp = bottom;
+        boldKeys = bold;
+        keyAlpha = Math.max(30, Math.min(100, opacityPct)) * 255 / 100;
+        int dim = Math.max(0, Math.min(80, dimPct)) * 255 / 100;
+        if (dim != dimAlpha) {
+            dimAlpha = dim;
+            dropWall();
+        }
+        if (relayout) {
+            geom = makeGeometry(getWidth());
+            stripDirty = true;
+            ensureStrip();
+            requestLayout();
+        }
+        invalidate();
+    }
+
+    public void setSwipeEnabled(boolean on) { swipeEnabled = on; }
+
+    /** Called when the emoji panel opens (used for the voice cue). */
+    public void setOnPanelOpen(Runnable r) { panelOpened = r; }
+
+    /** Emoji font; null = the system font. */
+    public void setEmojiTypeface(Typeface face) {
+        setEmojiTypeface(face, Collections.<String>emptySet());
+    }
+
+    /** As above; {@code missing} are emoji the font cannot draw, left out of the panel. */
+    public void setEmojiTypeface(Typeface face, Set<String> missing) {
+        emojiFace = face;
+        hidden = face == null ? Collections.<String>emptySet() : missing;
+        invalidate();
+    }
+
+    private CoreKeyGeometry makeGeometry(float w) {
+        return CoreKeyGeometry.compute(layout, w, density, gapDp, bottomDp);
     }
 
     public void setListener(CoreKeyboardListener l) { listener = l; }
@@ -229,16 +290,28 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         }
     }
 
-    /** Gambar latar tema Yinlin dari res aplikasi; 0 = tanpa gambar. Modul tidak memakai R app. */
-    public void setWallpaperRes(int resId) {
-        if (resId == artRes) return;
+    /**
+     * Background picture: a drawable of the app (res), or a photo file (path). Neither, or enabled=false,
+     * means a plain background. The module does not use the app's R class.
+     */
+    public void setBackgroundArt(int resId, String path, boolean enabled) {
+        if (path != null && !new File(path).isFile()) path = null;
+        boolean on = enabled && (resId != 0 || path != null);
+        boolean changed = resId != artRes || (path == null ? artPath != null : !path.equals(artPath)) || on != artOn;
         artRes = resId;
+        artPath = path;
+        artOn = on;
+        // The photo can be replaced under the same name.
+        if (changed || path != null) dropWall();
+        invalidate();
+    }
+
+    private void dropWall() {
         wallFailed = false;
         wallToken++;
         wallBuilding = false;
         wall = null;
         retargetWall();
-        invalidate();
     }
 
     // ---------- CoreKeyboardController.Ui ----------
@@ -247,7 +320,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         boolean heightChanged = layout == null || spec == null || layout.keyHeightDp != spec.keyHeightDp
                 || layout.rows.size() != spec.rows.size();
         layout = spec;
-        geom = CoreKeyGeometry.compute(layout, getWidth(), density);
+        geom = makeGeometry(getWidth());
         clearSlots();
         closePopupNow();
         stripDirty = true;
@@ -270,11 +343,6 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         if (t != themeIndex && drawnOnce) pendingFade = true;
         themeIndex = t;
         ext = Native.paletteExt(t);
-        boolean on = t == 3;
-        if (on != yinlin) {
-            yinlin = on;
-            retargetWall();
-        }
         invalidate();
     }
 
@@ -333,6 +401,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         if (state == CoreKeyboardController.EMOJI_PANEL && !wasPanel) {
             Native.motionEmoji(true, SystemClock.uptimeMillis());
             kick();
+            if (panelOpened != null) panelOpened.run();
         } else if (state != CoreKeyboardController.EMOJI_PANEL && wasPanel) {
             Native.motionEmoji(false, SystemClock.uptimeMillis());
             kick();
@@ -346,8 +415,13 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         // Populer = riwayat dulu (maks. 24), lalu emoji populer bawaan tanpa duplikat.
         LinkedHashSet<String> set = new LinkedHashSet<>(recents);
         Collections.addAll(set, Native.emojiCategory(0));
+        set.removeAll(hidden);
         tabItems[0] = set.toArray(new String[0]);
-        for (int i = 1; i < Native.EMOJI_TABS; i++) tabItems[i] = Native.emojiCategory(i);
+        for (int i = 1; i < Native.EMOJI_TABS; i++) {
+            LinkedHashSet<String> cat = new LinkedHashSet<>(Arrays.asList(Native.emojiCategory(i)));
+            cat.removeAll(hidden);
+            tabItems[i] = cat.toArray(new String[0]);
+        }
     }
 
     private String[] curItems() {
@@ -359,12 +433,12 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
         int w = MeasureSpec.getSize(wSpec);
-        geom = CoreKeyGeometry.compute(layout, w, density);
+        geom = makeGeometry(w);
         setMeasuredDimension(w, (int) Math.ceil(geom.totalHeight));
     }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-        geom = CoreKeyGeometry.compute(layout, w, density);
+        geom = makeGeometry(w);
         stripDirty = true;
         ensureStrip();
         retargetWall();
@@ -427,7 +501,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
     /** Latar Yinlin muncul/hilang lewat crossfade yang sama dengan tema. */
     private void retargetWall() {
-        float target = (yinlin && wall != null) ? 1f : 0f;
+        float target = (artOn && wall != null) ? 1f : 0f;
         if (target != wallTo) {
             wallFrom = currentWallAlpha();
             wallTo = target;
@@ -503,6 +577,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         }
         for (int i = 0, n = geom.cells.size(); i < n; i++) drawKey(c, geom.cells.get(i));
         drawSparks(c);
+        drawTrail(c);
         drawPopup(c);
 
         if (active) postInvalidateOnAnimation();
@@ -511,7 +586,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private void drawBackground(Canvas c) {
         float wa = (wallFrom + (wallTo - wallFrom) * frame[Native.G_THEME]);
         boolean haveWall = wall != null && !wall.isRecycled();
-        if (yinlin && !haveWall) ensureWallpaper();
+        if (artOn && !haveWall) ensureWallpaper();
         fill.setStyle(Paint.Style.FILL);
         fill.setShader(null);
         fill.setColor(shown[0]);
@@ -531,7 +606,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     }
 
     private boolean wallVisible() {
-        return yinlin || wallTo > 0f || (wallFrom > 0f && frame[Native.G_THEME] < 1f);
+        return artOn || wallTo > 0f || (wallFrom > 0f && frame[Native.G_THEME] < 1f);
     }
 
     private float keyScale(CoreKeyGeometry.Cell cell) {
@@ -595,18 +670,32 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         }
         int bg = lerpColor(base, pressed, depth);
         // Tombol sedikit tembus pandang supaya latar Yinlin tetap terlihat di sela tombol.
-        if (!accent && wallVisible()) bg = withAlpha(bg, WALL_KEY_ALPHA);
+        if (!accent && wallVisible()) bg = withAlpha(bg, keyAlpha);
 
         c.save();
         if (scale != 1f) c.scale(scale, scale, (cell.l + cell.r) / 2f, (cell.t + cell.b) / 2f);
         rf.set(cell.l, cell.t, cell.r, cell.b);
         fill.setStyle(Paint.Style.FILL);
+        float r = dp(radiusDp);
+        // Soft drop shadow, then the key, then a thin light edge on top: depth without blur or shaders.
+        rf.offset(0f, dp(1.6f));
+        fill.setColor(0x38000000);
+        c.drawRoundRect(rf, r, r, fill);
+        rf.offset(0f, -dp(1.6f));
         fill.setColor(bg);
-        c.drawRoundRect(rf, dp(6), dp(6), fill);
+        c.drawRoundRect(rf, r, r, fill);
+        stroke.setStrokeWidth(dp(0.8f));
+        stroke.setColor(accent ? 0x55FFFFFF : 0x1FFFFFFF);
+        float in = Math.min(r, (cell.r - cell.l) / 2f);
+        c.drawLine(rf.left + in * 0.8f, rf.top + dp(0.6f), rf.right - in * 0.8f, rf.top + dp(0.6f), stroke);
+        if (depth > 0f) {
+            fill.setColor(scaleAlpha(shown[4], depth * 0.28f));
+            c.drawRoundRect(rf, r, r, fill);
+        }
         if (shift && shiftState == 1) {
             stroke.setStrokeWidth(dp(2));
             stroke.setColor(shown[4]);
-            c.drawRoundRect(rf, dp(6), dp(6), stroke);
+            c.drawRoundRect(rf, r, r, stroke);
         }
         String label = k.label;
         float size = label.length() > 1 ? 16f : 22f;
@@ -617,7 +706,11 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         text.setTextSize(dp(size));
         text.setColor(color);
         if ((enter && enterLabel != null) || act.equals("esearch")) shrinkToFit(label, rf.width() - dp(6), dp(10));
+        boolean emojiGlyph = emojiKey && emojiFace != null;
+        if (emojiGlyph) text.setTypeface(emojiFace);
+        else if (boldKeys) text.setTypeface(Typeface.DEFAULT_BOLD);
         drawCentered(c, label, rf.centerX(), rf.centerY());
+        text.setTypeface(Typeface.DEFAULT);
         if (hintsEnabled && k.alts.length > 0 && !accent) {
             String h = k.alts[0];
             if (h.length() == 1 || (h.length() == 2 && Character.isSurrogate(h.charAt(0)))) {
@@ -672,7 +765,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
                 texts[i] = emojiResults.get(it.index);
             } else {
                 text.setTextSize(dp(16));
-                texts[i] = ellipsize(suggestions.get(it.index), (it.r - it.l) - dp(8));
+                texts[i] = ellipsize(chipLabel(suggestions.get(it.index)), (it.r - it.l) - dp(8));
             }
         }
         chipText = texts;
@@ -737,7 +830,9 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
                 c.drawRoundRect(rf, dp(6), dp(6), fill);
                 text.setColor(scaleAlpha(shown[3], a));
                 text.setTextSize(dp(emoji ? 22 : 16));
+                if (emoji && emojiFace != null) text.setTypeface(emojiFace);
                 drawCentered(c, chipText[i], rf.centerX(), rf.centerY());
+                text.setTypeface(Typeface.DEFAULT);
             } else if (it.type == CoreKeyGeometry.TOOL) {
                 fill.setColor(lerpColor(shown[1], shownExt[0], depth));
                 c.drawRoundRect(rf, dp(6), dp(6), fill);
@@ -814,6 +909,12 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         // Tab kategori di area strip.
         float tw = geom.contentWidth / Native.EMOJI_TABS;
         text.setTextSize(dp(20));
+        if (emojiFace != null) text.setTypeface(emojiFace);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setColor(scaleAlpha(shown[4], e * 0.20f));
+        rf.set(geom.contentLeft + tab * tw + dp(2), dp(5), geom.contentLeft + (tab + 1) * tw - dp(2),
+                geom.stripHeight - dp(5));
+        c.drawRoundRect(rf, dp(12), dp(12), fill);
         for (int i = 0; i < Native.EMOJI_TABS; i++) {
             float cx = geom.contentLeft + (i + 0.5f) * tw;
             float cy = geom.stripHeight / 2f;
@@ -840,8 +941,9 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             int first = Math.max(0, (int) Math.floor(scrollY / cs));
             int last = Math.min(geom.emojiRows(items.length) - 1,
                     (int) Math.floor((scrollY + (geom.panelB - geom.panelT)) / cs));
-            text.setTextSize(dp(26));
+            text.setTextSize(dp(27));
             text.setColor(scaleAlpha(0xFFFFFFFF, e));
+            if (emojiFace != null) text.setTypeface(emojiFace);
             for (int r = first; r <= last; r++) {
                 for (int col = 0; col < cols; col++) {
                     int idx = r * cols + col;
@@ -872,6 +974,155 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             c.restore();
         }
         c.restore();
+        text.setTypeface(Typeface.DEFAULT);
+    }
+
+    private static String chipLabel(String s) {
+        return !s.isEmpty() && s.charAt(0) == CoreKeyboardController.CLIP_MARK ? "Tempel: " + s.substring(1) : s;
+    }
+
+    private static boolean isLetterKey(CoreKeyGeometry.Cell cell) {
+        String a = cell.key.action;
+        return a.length() == 3 && a.startsWith("c:") && Character.isLetter(a.charAt(2));
+    }
+
+    // ---------- swipe typing ----------
+
+    private void addTrail(float x, float y) {
+        if (trailLen == MAX_TRAIL) {
+            // Keep the shape: drop every second point.
+            for (int i = 0; i < MAX_TRAIL / 2; i++) {
+                trailX[i] = trailX[i * 2];
+                trailY[i] = trailY[i * 2];
+            }
+            trailLen = MAX_TRAIL / 2;
+        }
+        trailX[trailLen] = x;
+        trailY[trailLen] = y;
+        trailLen++;
+    }
+
+    private void drawTrail(Canvas c) {
+        if (trailLen < 2) return;
+        trail.rewind();
+        int from = Math.max(0, trailLen - 40);
+        trail.moveTo(trailX[from], trailY[from]);
+        for (int i = from + 1; i < trailLen; i++) trail.lineTo(trailX[i], trailY[i]);
+        stroke.setStrokeWidth(dp(9));
+        stroke.setColor(scaleAlpha(shown[4], 0.28f));
+        c.drawPath(trail, stroke);
+        stroke.setStrokeWidth(dp(3));
+        stroke.setColor(shown[4]);
+        c.drawPath(trail, stroke);
+    }
+
+    private void finishSwipe() {
+        StringBuilder keys = new StringBuilder();
+        float width = 0f;
+        for (CoreKeyGeometry.Cell cell : geom.cells) {
+            if (!isLetterKey(cell)) continue;
+            if (width == 0f) width = cell.r - cell.l;
+            keys.append(cell.key.action.charAt(2)).append(',').append((int) ((cell.l + cell.r) / 2f)).append(',')
+                    .append((int) ((cell.t + cell.b) / 2f)).append(';');
+        }
+        StringBuilder path = new StringBuilder();
+        for (int i = 0; i < trailLen; i++) {
+            path.append((int) trailX[i]).append(',').append((int) trailY[i]).append(';');
+        }
+        trailLen = 0;
+        if (listener != null) listener.onSwipeWord(keys.toString(), width, path.toString());
+    }
+
+    // ---------- accessibility (see KeyboardAccess) ----------
+
+    @Override public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+        return access.provider();
+    }
+
+    @Override public boolean dispatchHoverEvent(MotionEvent event) {
+        return access.hover(event) || super.dispatchHoverEvent(event);
+    }
+
+    CoreKeyGeometry geometry() { return geom; }
+
+    /** Strip items currently shown, with what a screen reader should say for each. */
+    List<CoreKeyGeometry.Item> stripShown() {
+        ensureStrip();
+        return stripCache;
+    }
+
+    String describeStrip(CoreKeyGeometry.Item it) {
+        if (it.type == CoreKeyGeometry.TOGGLE) return toolsOpen ? "Tutup alat" : "Alat teks";
+        if (it.type == CoreKeyGeometry.TOOL) return TOOL_LABELS[it.index];
+        List<String> src = emojiState == CoreKeyboardController.EMOJI_SEARCH ? emojiResults : suggestions;
+        if (it.type == CoreKeyGeometry.CHIP && it.index < src.size()) return chipLabel(src.get(it.index));
+        return "Cari emoji";
+    }
+
+    String describeKey(CoreKeyGeometry.Cell cell) {
+        String a = cell.key.action;
+        if (a.equals("space")) return "Spasi";
+        if (a.equals("bksp")) return "Hapus";
+        if (a.equals("shift")) return shiftState == 2 ? "Kunci kapital aktif" : (shiftState == 1 ? "Shift aktif" : "Shift");
+        if (a.equals("enter")) return enterLabel != null ? enterLabel : "Enter";
+        if (a.equals("sym")) return "Simbol";
+        if (a.equals("abc")) return "Huruf";
+        if (a.equals("emoji")) return "Emoji";
+        if (a.equals("esearch")) return "Cari emoji";
+        String l = cell.key.label;
+        if (l.equals(".")) return "Titik";
+        if (l.equals(",")) return "Koma";
+        return l;
+    }
+
+    /** Visible emoji of the open panel as {index, left, top, right, bottom}. */
+    List<int[]> emojiShown() {
+        List<int[]> out = new ArrayList<>();
+        if (emojiState != CoreKeyboardController.EMOJI_PANEL || !geom.emojiPanel) return out;
+        String[] items = curItems();
+        float cs = geom.emojiCell;
+        for (int i = 0; i < items.length; i++) {
+            float l = geom.panelL + (i % geom.emojiCols) * cs, t = geom.panelT + (i / geom.emojiCols) * cs - scrollY;
+            if (t + cs > geom.panelT && t < geom.panelB) {
+                out.add(new int[]{i, (int) l, (int) t, (int) (l + cs), (int) (t + cs)});
+            }
+        }
+        return out;
+    }
+
+    String emojiAtIndex(int i) {
+        String[] items = curItems();
+        return i >= 0 && i < items.length ? items[i] : "";
+    }
+
+    boolean emojiPanelOpen() { return emojiState == CoreKeyboardController.EMOJI_PANEL; }
+
+    int currentTab() { return tab; }
+
+    void accessTab(int t) { setTab(t); }
+
+    void accessKey(CoreKeyGeometry.Cell cell) {
+        haptic();
+        fire(cell.key.action);
+    }
+
+    void accessEmoji(int i) {
+        String e = emojiAtIndex(i);
+        if (!e.isEmpty() && listener != null) listener.onEmoji(e);
+    }
+
+    void accessStrip(CoreKeyGeometry.Item it) {
+        if (it.type == CoreKeyGeometry.TOGGLE) {
+            toolsOpen = !toolsOpen;
+            stripDirty = true;
+            ensureStrip();
+        } else if (listener != null && it.type == CoreKeyGeometry.TOOL) {
+            listener.onTool(it.index);
+        } else if (listener != null && it.type == CoreKeyGeometry.CHIP) {
+            List<String> src = emojiState == CoreKeyboardController.EMOJI_SEARCH ? emojiResults : suggestions;
+            if (it.index < src.size()) listener.onSuggestion(src.get(it.index));
+        }
+        invalidate();
     }
 
     private void applyFling(float dy) {
@@ -952,7 +1203,11 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             }
             text.setTextSize(dp(popupAlts[i].length() > 2 ? 16 : 22));
             text.setColor(scaleAlpha(sel ? shownExt[2] : shown[3], a));
+            if (emojiFace != null && popupAlts[i].length() > 0 && Character.isSurrogate(popupAlts[i].charAt(0))) {
+                text.setTypeface(emojiFace);
+            }
             drawCentered(c, popupAlts[i], il + iw / 2f, (t + b) / 2f);
+            text.setTypeface(Typeface.DEFAULT);
         }
         c.restore();
     }
@@ -1002,33 +1257,31 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         if (w <= 0 || h <= 0 || wallBuilding || wallFailed) return;
         int strip = Math.round(geom.stripHeight);
         if (wall != null && !wall.isRecycled() && wall.getWidth() == w && wall.getHeight() == h) return;
+        long stamp = artPath == null ? 0 : new File(artPath).lastModified();
+        String key = artRes + "|" + artPath + "|" + stamp + "|" + w + "x" + h + "|" + strip + "|" + dimAlpha;
         Bitmap cached = wallCache;
-        if (cached != null && !cached.isRecycled() && cacheRes == artRes && cacheW == w && cacheH == h
-                && cacheStrip == strip) {
+        if (cached != null && !cached.isRecycled() && cacheKey.equals(key)) {
             wall = cached;
             retargetWall();
             return;
         }
         wallBuilding = true;
         final int token = ++wallToken;
-        new Thread(new WallJob(this, getResources(), artRes, w, h, strip, density, token), "yk-wall").start();
+        new Thread(new WallJob(this, getResources(), artRes, artPath, dimAlpha, key, w, h, strip, density, token),
+                "yk-wall").start();
     }
 
-    private void onWallBuilt(Bitmap b, int res, int w, int h, int strip, int token) {
+    private void onWallBuilt(Bitmap b, String key, int token) {
         if (token != wallToken) return;
         wallBuilding = false;
         if (b == null) {
             wallFailed = true;
             return;
         }
-        Bitmap old = wallCache;
+        // Not recycled: another view (the preview) may still be drawing the old one.
         wallCache = b;
-        cacheRes = res;
-        cacheW = w;
-        cacheH = h;
-        cacheStrip = strip;
+        cacheKey = key;
         wall = b;
-        if (old != null && old != b && !old.isRecycled()) old.recycle();
         retargetWall();
         invalidate();
     }
@@ -1037,12 +1290,14 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
     private static final class WallJob implements Runnable {
         private final CoreKeyboardView view;
         private final Resources res;
-        private final int resId, w, h, strip, token;
+        private final int resId, dim, w, h, strip, token;
         private final float density;
+        private final String path, key;
 
-        WallJob(CoreKeyboardView view, Resources res, int resId, int w, int h, int strip, float density, int token) {
-            this.view = view; this.res = res; this.resId = resId; this.w = w; this.h = h;
-            this.strip = strip; this.density = density; this.token = token;
+        WallJob(CoreKeyboardView view, Resources res, int resId, String path, int dim, String key, int w, int h,
+                int strip, float density, int token) {
+            this.view = view; this.res = res; this.resId = resId; this.path = path; this.dim = dim; this.key = key;
+            this.w = w; this.h = h; this.strip = strip; this.density = density; this.token = token;
         }
 
         @Override public void run() {
@@ -1053,7 +1308,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             }
             final Bitmap result = out;
             view.handler.post(new Runnable() {
-                @Override public void run() { view.onWallBuilt(result, resId, w, h, strip, token); }
+                @Override public void run() { view.onWallBuilt(result, key, token); }
             });
         }
 
@@ -1086,10 +1341,11 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
 
         /** Dekode hanya sebesar yang dibutuhkan: inSampleSize pangkat dua terbesar yang masih >= ukuran target. */
         private Bitmap decodeArt() {
-            if (resId == 0) return null;
+            if (resId == 0 && path == null) return null;
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
-            BitmapFactory.decodeResource(res, resId, o);
+            if (path != null) BitmapFactory.decodeFile(path, o);
+            else BitmapFactory.decodeResource(res, resId, o);
             int iw = o.outWidth, ih = o.outHeight;
             if (iw <= 0 || ih <= 0) return null;
             int k = 1;
@@ -1097,7 +1353,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             o = new BitmapFactory.Options();
             o.inSampleSize = k;
             o.inPreferredConfig = Bitmap.Config.RGB_565;
-            return BitmapFactory.decodeResource(res, resId, o);
+            return path != null ? BitmapFactory.decodeFile(path, o) : BitmapFactory.decodeResource(res, resId, o);
         }
 
         /** Gambar Yinlin dipotong selebar papan, fokus di wajah dan badan atas. */
@@ -1113,7 +1369,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             p.setShader(null);
             c.drawBitmap(art, new Rect(sx, sy, sx + sw, sy + sh), new Rect(0, 0, w, h), p);
             // Lapisan gelap supaya huruf tombol tetap terbaca di atas gambar.
-            p.setColor((WALL_OVERLAY_ALPHA << 24) | WALL_OVERLAY);
+            p.setColor((dim << 24) | WALL_OVERLAY);
             c.drawRect(0, 0, w, h, p);
             p.setShader(new LinearGradient(0, h * 0.42f, 0, h,
                     0x200A0512, 0xB80A0512, Shader.TileMode.CLAMP));
@@ -1289,13 +1545,17 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             if (p.cell == null) return;
             haptic();
             String act = p.cell.key.action;
-            if (popupEnabled && p.cell.key.alts.length > 0) {
+            boolean hold = popupEnabled && p.cell.key.alts.length > 0;
+            // With swipe typing a letter is typed when the finger lifts, so a swipe can start on it.
+            if (hold || (swipeEnabled && isLetterKey(p.cell) && emojiState == CoreKeyboardController.EMOJI_OFF)) {
                 // Ketuk singkat = karakter utama (saat jari diangkat); tahan = popup pilihan.
                 p.waitingTap = true;
-                p.longPress = new Runnable() {
-                    @Override public void run() { openPopup(p); }
-                };
-                handler.postDelayed(p.longPress, longPressMs);
+                if (hold) {
+                    p.longPress = new Runnable() {
+                        @Override public void run() { openPopup(p); }
+                    };
+                    handler.postDelayed(p.longPress, longPressMs);
+                }
             } else if (!act.equals("space")) {
                 fire(act);
                 // Di mode cari, bksp mengedit kueri; tahan tombol tidak boleh menghapus teks editor.
@@ -1352,6 +1612,26 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             return;
         }
         if (p.cell == null) return;
+        if (swipeEnabled && !p.gesture && p.waitingTap && presses.size() == 1 && !privateMode
+                && emojiState == CoreKeyboardController.EMOJI_OFF && isLetterKey(p.cell)) {
+            float keyW = p.cell.r - p.cell.l;
+            float dx = x - p.startX, dy = y - p.startY;
+            CoreKeyGeometry.Cell over = geom.hit(x, y);
+            if (dx * dx + dy * dy > keyW * keyW && over != null && over != p.cell && isLetterKey(over)) {
+                p.gesture = true;
+                p.waitingTap = false;
+                if (p.longPress != null) handler.removeCallbacks(p.longPress);
+                releaseVisual(p);
+                trailLen = 0;
+                addTrail(p.startX, p.startY);
+            }
+        }
+        if (p.gesture) {
+            for (int h = 0; h < ev.getHistorySize(); h++) addTrail(ev.getHistoricalX(i, h), ev.getHistoricalY(i, h));
+            addTrail(x, y);
+            invalidate();
+            return;
+        }
         if (p.waitingTap && (Math.abs(x - p.startX) > dp(24) || Math.abs(y - p.startY) > dp(24))) {
             // Jari menjauh dari tombol: batal popup; tetap mengetik karakter utama saat diangkat.
             if (p.longPress != null) handler.removeCallbacks(p.longPress);
@@ -1403,7 +1683,10 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
         }
         endTimers(p);
         releaseVisual(p);
-        if (p.popup) {
+        if (p.gesture) {
+            addTrail(x, y);
+            finishSwipe();
+        } else if (p.popup) {
             if (popupAlts != null && popupSel >= 0 && popupSel < popupAlts.length) {
                 fire(Native.Key.altAction(popupAlts[popupSel]));
             }
@@ -1479,6 +1762,7 @@ public class CoreKeyboardView extends View implements CoreKeyboardController.Ui 
             releaseVisual(p);
         }
         presses.clear();
+        trailLen = 0;
         closePopup();
         invalidate();
     }

@@ -387,3 +387,158 @@ pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionFrame(
 pub extern "system" fn Java_com_yinlin_keys_Native_nativeMotionFrameLen(_env: JNIEnv, _c: JClass) -> jint {
     FRAME_LEN as jint
 }
+
+// ---------- v3: layout options, dictionary, swipe typing, clipboard history, shortcuts ----------
+
+macro_rules! jni_string {
+    ($name:ident, |$e:ident| $body:expr) => {
+        #[no_mangle]
+        pub extern "system" fn $name(mut env: JNIEnv, _c: JClass) -> jstring {
+            guard(std::ptr::null_mut(), || {
+                let $e = engine();
+                let s: String = $body;
+                out(&mut env, &s)
+            })
+        }
+    };
+}
+
+macro_rules! jni_text {
+    ($name:ident, |$e:ident, $s:ident| $body:expr) => {
+        #[no_mangle]
+        pub extern "system" fn $name(mut env: JNIEnv, _c: JClass, text: JString) {
+            guard((), || {
+                let $s = read(&mut env, &text);
+                let mut $e = engine();
+                $body;
+            })
+        }
+    };
+}
+
+jni_text!(Java_com_yinlin_keys_Native_nativeLoadWords, |e, s| e.dict.extend_tsv(&s));
+jni_text!(Java_com_yinlin_keys_Native_nativeClipImport, |e, s| e.history.import(&s));
+jni_text!(Java_com_yinlin_keys_Native_nativeShortcutImport, |e, s| e.shortcuts.import(&s));
+jni_text!(Java_com_yinlin_keys_Native_nativeShortcutRemove, |e, s| e.shortcuts.remove(&s));
+jni_string!(Java_com_yinlin_keys_Native_nativeClipExport, |e| e.history.export());
+jni_string!(Java_com_yinlin_keys_Native_nativeShortcutExport, |e| e.shortcuts.export());
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeSetLayoutOptions(
+    _env: JNIEnv,
+    _c: JClass,
+    number_row: jboolean,
+    key_size: jint,
+) {
+    guard((), || engine().set_layout_options(number_row != 0, key_size.clamp(0, 2) as u8))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeLearnPair(
+    mut env: JNIEnv,
+    _c: JClass,
+    input_type: jint,
+    prev: JString,
+    word: JString,
+) {
+    guard((), || {
+        let p = read(&mut env, &prev);
+        let w = read(&mut env, &word);
+        engine().learn_pair(input_type, &p, &w);
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeNextWords(
+    mut env: JNIEnv,
+    _c: JClass,
+    input_type: jint,
+    prev: JString,
+    max: jint,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let p = read(&mut env, &prev);
+        let v = engine().next_words(input_type, &p, max.clamp(0, 20) as usize);
+        out(&mut env, &v.join("\n"))
+    })
+}
+
+/// The corrected word, or an empty string.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeCorrect(
+    mut env: JNIEnv,
+    _c: JClass,
+    input_type: jint,
+    word: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let w = read(&mut env, &word);
+        let r = engine().correct(input_type, &w).unwrap_or_default();
+        out(&mut env, &r)
+    })
+}
+
+/// The expansion for a shortcut trigger, or an empty string.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeExpand(mut env: JNIEnv, _c: JClass, word: JString) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let w = read(&mut env, &word);
+        let r = engine().shortcuts.expand(&w).unwrap_or_default().to_string();
+        out(&mut env, &r)
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeShortcutSet(
+    mut env: JNIEnv,
+    _c: JClass,
+    trigger: JString,
+    expansion: JString,
+) -> jboolean {
+    guard(0, || {
+        let t = read(&mut env, &trigger);
+        let x = read(&mut env, &expansion);
+        u8::from(engine().shortcuts.set(&t, &x))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeGesture(
+    mut env: JNIEnv,
+    _c: JClass,
+    input_type: jint,
+    keys: JString,
+    key_width: jfloat,
+    path: JString,
+) -> jstring {
+    guard(std::ptr::null_mut(), || {
+        let k = crate::gesture::Keys::parse(&read(&mut env, &keys), key_width);
+        let p = crate::gesture::parse_path(&read(&mut env, &path));
+        let v = engine().swipe_words(input_type, &k, &p, 3);
+        out(&mut env, &v.join("\n"))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeClipAdd(mut env: JNIEnv, _c: JClass, text: JString, now_ms: jlong) {
+    guard((), || {
+        let t = read(&mut env, &text);
+        engine().history.add(&t, ms(now_ms));
+    })
+}
+
+/// op: 0 = expire old entries, 1 = toggle pin, 2 = remove, 3 = clear all.
+#[no_mangle]
+pub extern "system" fn Java_com_yinlin_keys_Native_nativeClipOp(_env: JNIEnv, _c: JClass, op: jint, index: jint, now_ms: jlong) {
+    guard((), || {
+        let mut e = engine();
+        let i = index.max(0) as usize;
+        match op {
+            0 => e.history.expire(ms(now_ms)),
+            1 => e.history.toggle_pin(i),
+            2 => e.history.remove(i),
+            3 => e.history.clear(),
+            _ => {}
+        }
+    })
+}

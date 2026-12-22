@@ -14,11 +14,12 @@ Android 5+ - no ads - no internet
 
 | | |
 |---|---|
-| **Suggest** | Offline Indonesian + English word suggestions. New words are learned on the device. |
-| **Tools** | Undo, redo, select all, copy, cut and paste in one panel. |
-| **Emoji** | 1900+ emoji in a scrollable grid per category with recents, plus optional offline search in Indonesian and English. |
-| **Themes** | Light, Dark, AMOLED, and Yinlin (dark violet Yinlin fan-art wallpaper), with vibration and click sound. |
-| **Privacy** | Password and PIN fields get no suggestions, no undo, no tools and no emoji. |
+| **Typing** | Swipe typing, autocorrect, next-word and Indonesian + English suggestions, learned on the device. |
+| **Productivity** | Text shortcuts, clipboard history with pinning, undo, redo, select all, copy, cut and paste. |
+| **Emoji** | Twemoji grid by category with recents and offline search. |
+| **Looks** | Light, Dark, AMOLED and Yinlin themes, your own background photo, adjustable layout. |
+| **Sound** | Click and vibration; short Japanese Yinlin voice lines for app and panel actions. |
+| **Accessibility** | TalkBack support on the keyboard, one-handed mode. |
 
 ## Install
 
@@ -28,22 +29,31 @@ Android 5+ - no ads - no internet
 
 ## Privacy
 
-- No internet permission, so nothing typed here can leave the device.
-- Suggestions come from a built-in dictionary plus words learned on the device. Learned words are stored
-  in local app settings and can be removed with "Hapus kata yang dipelajari" (Forget learned words) in Settings.
-- Clipboard is handled by Android. The keyboard reads it only when you press Paste, and does not keep
-  its own clipboard history.
-- No text, password or PIN field data is stored.
+- No internet permission.
+- Learned words, shortcuts and clipboard history are stored only in the app's local data.
+- Clipboard history is on by default. Unpinned items expire after one hour. Password fields and content
+  marked sensitive are skipped. It can be turned off or cleared in Settings.
 
 ## Limitations
 
-- Indonesian layout. No swipe typing and no autocorrect yet.
-- Four themes. Custom background photos, key size/gap controls and long-press symbols from version 1 are
-  not in this rewrite yet.
+- The app's own text is in Indonesian.
+- Twemoji applies to the keyboard panel only (Android 8+); other apps draw emoji with their own font.
+  Emoji newer than the bundled font are hidden.
 - Not tested on every device.
+
+## Documentation
+
+[Architecture](docs/ARCHITECTURE.md) - [Changelog](CHANGELOG.md)
 
 ## Credits
 
-Yinlin and Wuthering Waves belong to Kuro Games. The Yinlin theme uses fan art found on
-[Pinterest](https://i.pinimg.com/originals/15/68/e2/1568e2df06dfba4b4095e65c98823176.jpg);
-the artist is unknown. If you are the artist and want it removed, open an issue.
+Yinlin and Wuthering Waves belong to Kuro Games. This is an unofficial, non-commercial fan project.
+
+- Voice lines: [Wuthering Waves Wiki](https://wutheringwaves.fandom.com/wiki/Yinlin/Voicelines/Japanese).
+- Fan art: [Pinterest](https://i.pinimg.com/originals/15/68/e2/1568e2df06dfba4b4095e65c98823176.jpg),
+  artist unknown. If you are the artist and want it removed, open an issue.
+- Emoji: [Twemoji](https://github.com/jdecked/twemoji) (CC BY 4.0), font build under OFL 1.1.
+- Word list: [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0). The
+  generated `words.tsv` is shared under the same license.
+
+The MIT license covers this project's code, not the third-party artwork, voices, fonts or word data.

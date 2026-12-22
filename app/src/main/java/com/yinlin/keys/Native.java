@@ -79,6 +79,21 @@ public final class Native {
     private static native boolean nativeClipShouldClear(long nowMs, String current);
     private static native void nativeClipDone();
     private static native int nativeMigrateTheme(int legacyBg);
+    private static native void nativeSetLayoutOptions(boolean numberRow, int keySize);
+    private static native void nativeLoadWords(String tsv);
+    private static native void nativeLearnPair(int inputType, String prev, String word);
+    private static native String nativeNextWords(int inputType, String prev, int max);
+    private static native String nativeCorrect(int inputType, String word);
+    private static native String nativeExpand(String word);
+    private static native boolean nativeShortcutSet(String trigger, String expansion);
+    private static native void nativeShortcutRemove(String trigger);
+    private static native String nativeShortcutExport();
+    private static native void nativeShortcutImport(String data);
+    private static native String nativeGesture(int inputType, String keys, float keyWidth, String path);
+    private static native void nativeClipAdd(String text, long nowMs);
+    private static native void nativeClipOp(int op, int index, long nowMs);
+    private static native String nativeClipExport();
+    private static native void nativeClipImport(String data);
 
     /** Gagal aman: jika native tidak ada, kolom dianggap privat (tanpa saran/clipboard). */
     public static int policy(int inputType) {
@@ -387,6 +402,95 @@ public final class Native {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    // ---------- v3: layout options, words, swipe typing, clipboard history, shortcuts ----------
+
+    public static final int CLIP_EXPIRE = 0, CLIP_PIN = 1, CLIP_REMOVE = 2, CLIP_CLEAR = 3;
+
+    private static boolean optNumberRow;
+    private static int optKeySize = 1;
+
+    /** Number row and key height (0 small, 1 normal, 2 tall). */
+    public static synchronized void setLayoutOptions(boolean numberRow, int keySize) {
+        if (numberRow == optNumberRow && keySize == optKeySize) return;
+        optNumberRow = numberRow;
+        optKeySize = keySize;
+        LAYOUTS.clear();
+        if (!LOADED) return;
+        try { nativeSetLayoutOptions(numberRow, keySize); } catch (Throwable ignored) {}
+    }
+
+    /** Add the large word list (word TAB score per line). */
+    public static void loadWords(String tsv) {
+        if (!LOADED || tsv == null) return;
+        try { nativeLoadWords(tsv); } catch (Throwable ignored) {}
+    }
+
+    public static void learnPair(int inputType, String prev, String word) {
+        if (!LOADED) return;
+        try { nativeLearnPair(inputType, prev, word); } catch (Throwable ignored) {}
+    }
+
+    public static List<String> nextWords(int inputType, String prev, int max) {
+        return lines(LOADED ? safe(() -> nativeNextWords(inputType, prev, max)) : null);
+    }
+
+    /** The corrected word, or "" when the word should be left alone. */
+    public static String correct(int inputType, String word) {
+        String s = LOADED ? safe(() -> nativeCorrect(inputType, word)) : null;
+        return s == null ? "" : s;
+    }
+
+    /** The expansion of a text shortcut, or "". */
+    public static String expand(String word) {
+        String s = LOADED ? safe(() -> nativeExpand(word)) : null;
+        return s == null ? "" : s;
+    }
+
+    public static boolean shortcutSet(String trigger, String expansion) {
+        if (!LOADED) return false;
+        try { return nativeShortcutSet(trigger, expansion); } catch (Throwable t) { return false; }
+    }
+
+    public static void shortcutRemove(String trigger) {
+        if (!LOADED) return;
+        try { nativeShortcutRemove(trigger); } catch (Throwable ignored) {}
+    }
+
+    public static String shortcutExport() {
+        String s = LOADED ? safe(Native::nativeShortcutExport) : null;
+        return s == null ? "" : s;
+    }
+
+    public static void shortcutImport(String data) {
+        if (!LOADED || data == null) return;
+        try { nativeShortcutImport(data); } catch (Throwable ignored) {}
+    }
+
+    /** Swipe typing: keys = "a,x,y;...", path = "x,y;...". Best words first. */
+    public static List<String> gesture(int inputType, String keys, float keyWidth, String path) {
+        return lines(LOADED ? safe(() -> nativeGesture(inputType, keys, keyWidth, path)) : null);
+    }
+
+    public static void clipAdd(String text, long nowMs) {
+        if (!LOADED || text == null) return;
+        try { nativeClipAdd(text, nowMs); } catch (Throwable ignored) {}
+    }
+
+    public static void clipOp(int op, int index, long nowMs) {
+        if (!LOADED) return;
+        try { nativeClipOp(op, index, nowMs); } catch (Throwable ignored) {}
+    }
+
+    public static String clipExport() {
+        String s = LOADED ? safe(Native::nativeClipExport) : null;
+        return s == null ? "" : s;
+    }
+
+    public static void clipImport(String data) {
+        if (!LOADED || data == null) return;
+        try { nativeClipImport(data); } catch (Throwable ignored) {}
     }
 
     // ---------- util ----------
